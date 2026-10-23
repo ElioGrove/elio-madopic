@@ -1,10 +1,10 @@
 # Madopic - Markdown to Picture
 
-Madopic 是由 XIAOLIN AI LAB 出品的在线 Markdown to picture 工具。它可以将 Markdown 内容转换成精美图片海报，适合制作 Markdown 海报、社交媒体长图、知识卡片、技术说明图、公式图表海报和数据展示图片。
+Madopic 是由 ELIO AI LAB 出品的在线 Markdown to picture 工具。它可以将 Markdown 内容转换成精美图片海报，适合制作 Markdown 海报、社交媒体长图、知识卡片、技术说明图、公式图表海报和数据展示图片。
 
 官网：<https://madopic.thus.chat/>
 
-开源仓库：<https://github.com/xiaolinbaba/Madopic>
+开源仓库：<https://github.com/ElioGrove/elio-madopic>
 
 ## 主要功能
 

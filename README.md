@@ -199,7 +199,7 @@ const task = await taskSpace("Madopic regression");
 const page = task.page("p1");
 await page.goto("http://127.0.0.1:4173/");
 const { runBrowserRegression, runZoomRegression, runAuditRegression, runExportRegression } = await import(
-  "file:///Users/xiaolin/projects/xiaolin-madopic/tests/browser-regression.mjs"
+  "file:///Users/xiaolin/projects/elio-madopic/tests/browser-regression.mjs"
 );
 await runBrowserRegression(page);
 await runZoomRegression(page);

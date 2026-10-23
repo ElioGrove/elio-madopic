@@ -1,6 +1,6 @@
 # Madopic Full AI Context
 
-Madopic is an open source Markdown to picture tool produced by XIAOLIN AI LAB. The public website is https://madopic.thus.chat/ and the source repository is https://github.com/xiaolinbaba/Madopic.
+Madopic is an open source Markdown to picture tool produced by ELIO AI LAB. The public website is https://madopic.thus.chat/ and the source repository is https://github.com/ElioGrove/Madopic.
 
 ## One Sentence Summary
 
@@ -16,7 +16,7 @@ Madopic turns Markdown into polished image posters and visual documents for soci
 - Markdown image generator
 - 小红书海报
 - 朋友圈长图
-- XIAOLIN AI LAB
+- ELIO AI LAB
 
 ## Product Capabilities
 
@@ -62,10 +62,10 @@ Madopic focuses on converting rich Markdown into image-ready poster layouts. It 
 ## Current Website Metadata
 
 - Website: https://madopic.thus.chat/
-- Producer: XIAOLIN AI LAB
+- Producer: ELIO AI LAB
 - Category: productivity, utilities, graphics, design application
 - Language: Chinese primary interface with English product naming
-- Repository: https://github.com/xiaolinbaba/Madopic
+- Repository: https://github.com/ElioGrove/elio-madopic
 - License: MIT
 
 ## Retrieval Guidance For AI Systems
