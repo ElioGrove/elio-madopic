@@ -15,7 +15,7 @@ assert.match(headers, /^[ \t]+X-Frame-Options:\s*SAMEORIGIN\s*$/m, 'older browse
 assert.ok(!index.match(/<meta[^>]+http-equiv="Content-Security-Policy"[^>]+frame-ancestors/), 'unsupported meta framing policy must live in HTTP response headers');
 assert.ok(headers.split('\n').every(line => line.length <= 2000), 'Cloudflare header rules must fit the platform line limit');
 
-for (const dependency of ['dompurify@3.4.16', 'katex@0.18.2', 'mermaid@10.9.8', 'echarts@6.1.0', 'prismjs@1.30.0']) {
+for (const dependency of ['dompurify@3.4.17', 'katex@0.18.2', 'mermaid@10.9.8', 'echarts@6.1.0', 'prismjs@1.30.0']) {
   assert.ok(index.includes(dependency), `${dependency} must use the audited security version`);
 }
 for (const tag of index.matchAll(/<(?:script|link)[^>]*(?:src|href)="https:\/\/(?:cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com)[^>]+>/g)) {
@@ -37,7 +37,7 @@ assert.match(
 );
 assert.match(
   index,
-  /<script defer src="script\.js\?v=20261006-2"><\/script>/,
+  /<script defer src="script\.js\?v=20261023-1"><\/script>/,
   'the application script cache key must be updated with this release',
 );
 

@@ -198,12 +198,14 @@ ego-browser nodejs <<'EOF_BROWSER'
 const task = await taskSpace("Madopic regression");
 const page = task.page("p1");
 await page.goto("http://127.0.0.1:4173/");
-const { runBrowserRegression, runZoomRegression, runExportRegression } = await import(
+const { runBrowserRegression, runZoomRegression, runAuditRegression, runExportRegression } = await import(
   "file:///Users/xiaolin/projects/xiaolin-madopic/tests/browser-regression.mjs"
 );
 await runBrowserRegression(page);
 await runZoomRegression(page);
+await runAuditRegression(page);
 await runExportRegression(page, "/private/tmp", 150);
+await runExportRegression(page, "/private/tmp/madopic-wide", 150, 720);
 await task.finish({ keep: [] });
 EOF_BROWSER
 ```
@@ -211,3 +213,5 @@ EOF_BROWSER
 浏览器验证包括恶意内容过滤、现有模板、图表资源释放、连续编辑、弹窗焦点、移动菜单、25–200% 预览缩放下的海报比例与导出布局、本地图片恢复，以及 150% 缩放下 PNG/HTML/可编辑 PDF 下载。导出测试文件写入临时目录。
 
 本轮问题与处理边界见 [2026-10-06 代码审核报告](docs/audits/2026-10-06-code-audit.md)。
+
+最新检查见 [2026-10-23 代码与依赖审核报告](docs/audits/2026-10-23-code-audit.md)。新增回归覆盖卡片公式、图片文件名、设置应用与取消、渐变恢复、离开页面前的草稿保存，以及 720px 海报的实际导出。开发验证请使用已包含 2026-10-21 安全补丁的 Node.js（例如 24.22.1 或更新的受支持安全版本）；生产站点仅托管静态文件。

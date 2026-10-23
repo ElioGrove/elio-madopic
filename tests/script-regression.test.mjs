@@ -282,6 +282,15 @@ assert.equal(run('currentFontSize'), 22);
 assert.equal(run('currentPadding'), 8);
 assert.equal(run('currentWidth'), 800, 'corrupt settings must not request unbounded export dimensions');
 
+context.localStorage.getItem = (key) => key === 'madopic_settings'
+  ? JSON.stringify({background: 'custom', customBackground: {colorStart: '#123456', colorEnd: '#abcdef', direction: '90deg'}}) : null;
+run('restoreDraft()');
+assert.equal(run('markdownPoster.style.background'), 'linear-gradient(90deg, #123456 0%, #abcdef 100%)');
+context.localStorage.getItem = (key) => key === 'madopic_settings'
+  ? JSON.stringify({background: 'custom', customBackground: {colorStart: 'url(https://evil.test)', colorEnd: '#abcdef', direction: '999deg'}}) : null;
+run('restoreDraft()');
+assert.equal(run('markdownPoster.style.background'), 'linear-gradient(90deg, #123456 0%, #abcdef 100%)', 'invalid saved gradients must not inject arbitrary CSS');
+
 const appendedScripts = [];
 documentStub.head = { appendChild(script) { appendedScripts.push(script); } };
 const firstLoad = run('loadScript("https://example.com/test.js")');

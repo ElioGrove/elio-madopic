@@ -1,5 +1,86 @@
 import assert from 'node:assert/strict';
 
+export async function runAuditRegression(page) {
+  await page.cdp('Emulation.setDeviceMetricsOverride', {width: 1280, height: 900, deviceScaleFactor: 1, mobile: false});
+  await page.reload();
+  await page.waitForFunction(() => typeof draftRestored !== 'undefined' && draftRestored);
+  const content = await page.evaluate(async () => {
+    markdownInput.value = ':::card info\n$E=mc^{2}$ 和 $\\ce{H2O}$\n:::';
+    await updatePreview();
+    const previewMath = posterContent.querySelectorAll('.madopic-card .katex').length;
+    const clone = await createExactExportNode();
+    const exportMath = clone.querySelectorAll('.madopic-card .katex').length;
+    removeExportNode(clone);
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 1;
+    const blob = await new Promise(resolve => canvas.toBlob(resolve));
+    const filename = 'a [bracket] \\ file.png';
+    markdownInput.value = '';
+    markdownInput.setSelectionRange(0, 0);
+    const work = handleImageFile(new File([blob], filename, {type: 'image/png'}));
+    const awaitable = typeof work?.then === 'function';
+    await work;
+    await updatePreview();
+    return {previewMath, exportMath, awaitable, alt: posterContent.querySelector('img')?.alt, filename, version: DOMPurify.version};
+  });
+  assert.equal(content.version, '3.4.17');
+  assert.equal(content.previewMath, 2, 'card formulas must render in the preview');
+  assert.equal(content.exportMath, 2, 'card formulas must survive export re-rendering');
+  assert.equal(content.awaitable, true, 'multi-file drops must be able to await image insertion');
+  assert.equal(content.alt, content.filename, 'filenames must remain literal Markdown alt text');
+
+  const cancelled = await page.evaluate(() => {
+    const original = currentBackground;
+    openBackgroundPanel();
+    currentBackground = 'gradient3';
+    autoSave(markdownInput.value);
+    const saved = JSON.parse(localStorage.getItem(AUTOSAVE_SETTINGS_KEY)).background;
+    closeAllPanels();
+    const background = currentBackground;
+    openLayoutPanel();
+    document.getElementById('fontSizeSlider').value = 22;
+    document.getElementById('fontSizeSlider').dispatchEvent(new Event('input'));
+    closeAllPanels();
+    return {original, saved, background, fontSize: posterContent.style.getPropertyValue('--dynamic-font-size'), committedFontSize: currentFontSize};
+  });
+  assert.equal(cancelled.saved, cancelled.original, 'autosave must not commit pending background selection');
+  assert.equal(cancelled.background, cancelled.original, 'cancel must restore background selection');
+  assert.equal(cancelled.fontSize, `${cancelled.committedFontSize}px`, 'cancel must restore the committed layout preview');
+
+  await page.evaluate(() => {
+    document.getElementById('colorStart').value = '#112233';
+    document.getElementById('colorEnd').value = '#445566';
+    document.getElementById('gradientDirection').value = '45deg';
+    currentBackground = 'custom';
+    applyBackgroundSettings();
+    document.getElementById('fontSizeSlider').value = 20;
+    document.getElementById('paddingSlider').value = 32;
+    document.getElementById('widthSlider').value = 720;
+    applyLayoutSettings();
+  });
+  await page.click('#modeXhsBtn');
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem(AUTOSAVE_SETTINGS_KEY)));
+  assert.equal(saved.mode, 'xhs', 'mode changes must save without another editor input');
+  assert.equal(saved.fontSize, 20);
+  assert.equal(saved.padding, 32);
+  assert.equal(saved.width, 720);
+  assert.deepEqual(saved.customBackground, {colorStart: '#112233', colorEnd: '#445566', direction: '45deg'});
+  await page.reload();
+  await page.waitForFunction(() => typeof draftRestored !== 'undefined' && draftRestored);
+  const restored = await page.evaluate(() => ({background: markdownPoster.style.background, mode: currentMode, start: document.getElementById('colorStart').value, width: currentWidth}));
+  assert.ok(restored.background.includes('17, 34, 51') && restored.background.includes('68, 85, 102'));
+  assert.equal(restored.start, '#112233');
+  assert.equal(restored.mode, 'xhs');
+  assert.equal(restored.width, 720);
+  const flushed = await page.evaluate(() => {
+    markdownInput.value = '# Pending input before navigation';
+    window.dispatchEvent(new PageTransitionEvent('pagehide'));
+    return localStorage.getItem(AUTOSAVE_KEY);
+  });
+  assert.equal(flushed, '# Pending input before navigation', 'navigation must flush input before the render debounce fires');
+  console.log('Audit regression passed: card math, awaited image insertion, filename escaping, settings persistence, custom gradient restoration, and navigation autosave.');
+}
+
 // Run through ego-browser with a Page pointing at the local HTTP preview.
 export async function runBrowserRegression(page) {
   await page.cdp('Emulation.setDeviceMetricsOverride', {width: 1280, height: 900, deviceScaleFactor: 1, mobile: false});
@@ -257,11 +338,13 @@ export async function runZoomRegression(page) {
   console.log('Zoom regression passed: 25–200% display zoom, three widths and modes, export geometry and button controls.');
 }
 
-export async function runExportRegression(page, outputDirectory, zoom = 100) {
+export async function runExportRegression(page, outputDirectory, zoom = 100, width = 640) {
   const { readFile } = await import('node:fs/promises');
   await page.cdp('Emulation.setDeviceMetricsOverride', {width: 1280, height: 900, deviceScaleFactor: 1, mobile: false});
-  await page.evaluate(async () => {
+  await page.evaluate(async width => {
     setMode('free');
+    currentWidth = width;
+    applyWidth(currentWidth);
     currentBackground = 'gradient1';
     applyBackground(backgroundPresets.gradient1);
     const chart = {xAxis: {type: 'category', data: ['A', 'B']}, yAxis: {}, series: [{type: 'bar', data: [3, 5]}]};
@@ -275,7 +358,7 @@ export async function runExportRegression(page, outputDirectory, zoom = 100) {
     const reference = markdownInput.value.match(/madopic-image:\/\/[A-Za-z0-9_-]+/)[0];
     await ImagePersistence.save(reference, imageDataStore.get(reference));
     await updatePreview();
-  });
+  }, width);
   await page.reload();
   await page.waitForFunction(() => document.querySelector('#posterContent img')?.naturalWidth === 32);
   assert.equal(await page.evaluate(() => imageDataStore.size), 1, 'startup must load only the current draft images');
@@ -293,7 +376,7 @@ export async function runExportRegression(page, outputDirectory, zoom = 100) {
     assert.ok(bytes.length > 1000, `${extension} must contain an actual artifact`);
     if (extension === 'png') {
       assert.equal(bytes.subarray(1, 4).toString(), 'PNG');
-      assert.equal(bytes.readUInt32BE(16), 1280, 'PNG must preserve the 640px poster at 2x resolution');
+      assert.equal(bytes.readUInt32BE(16), width * 2, 'PNG must preserve the poster width at 2x resolution, including below the mobile breakpoint');
     } else if (extension === 'html') {
       const html = bytes.toString('utf8');
       assert.ok(html.includes('导出回归检查'));

@@ -15,6 +15,8 @@ let currentFontSize = AppState.fontSize;
 let currentPadding = AppState.padding;
 let currentWidth = AppState.width;
 let currentMode = AppState.mode;
+let customBackground = { colorStart: '#A755F7', colorEnd: '#6C23AA', direction: '135deg' };
+let draftRestored = false;
 
 // ===== 工具函数 =====
 
@@ -212,7 +214,8 @@ function autoSave(content) {
     try {
         localStorage.setItem(AUTOSAVE_KEY, content);
         localStorage.setItem(AUTOSAVE_SETTINGS_KEY, JSON.stringify({
-            background: currentBackground,
+            background: activeSettingsPanel === backgroundPanel ? settingsPanelInitialBackground : currentBackground,
+            customBackground,
             fontSize: typeof currentFontSize !== 'undefined' ? currentFontSize : 18,
             width: typeof currentWidth !== 'undefined' ? currentWidth : 640,
             padding: typeof currentPadding !== 'undefined' ? currentPadding : 24,
@@ -782,6 +785,7 @@ class CardRenderer {
             `;
 
             element.innerHTML = cardHtml;
+            mathRenderer.renderMath(element);
 
         } catch (error) {
             console.error('卡片渲染错误:', error);
@@ -1056,6 +1060,7 @@ function setupModeButtons() {
         btn.addEventListener('click', () => {
             const mode = btn.getAttribute('data-mode');
             setMode(mode);
+            autoSave(markdownInput.value);
         });
     });
 }
@@ -1403,9 +1408,11 @@ function updateZoomDisplay() {
 let activeSettingsPanel = null;
 let settingsPanelTrigger = null;
 let settingsPanelBackground = [];
+let settingsPanelInitialBackground = currentBackground;
 
 function openSettingsPanel(panel, triggerId) {
     if (activeSettingsPanel) closeAllPanels();
+    settingsPanelInitialBackground = currentBackground;
     settingsPanelTrigger = document.activeElement;
     settingsPanelBackground = Array.from(document.querySelectorAll('.toolbar, .main-content'))
         .map(element => ({ element, inert: element.inert }));
@@ -1438,7 +1445,27 @@ function closeLayoutPanel() {
 }
 
 // 关闭所有面板
-function closeAllPanels() {
+function closeAllPanels(commit = false) {
+    if (activeSettingsPanel === backgroundPanel) {
+        if (commit !== true) currentBackground = settingsPanelInitialBackground;
+        document.getElementById('colorStart').value = customBackground.colorStart;
+        document.getElementById('colorEnd').value = customBackground.colorEnd;
+        document.getElementById('gradientDirection').value = customBackground.direction;
+        document.querySelectorAll('.bg-preset').forEach(preset => {
+            const selected = preset.getAttribute('data-bg') === currentBackground;
+            preset.classList.toggle('active', selected);
+            preset.setAttribute('aria-pressed', String(selected));
+        });
+    } else if (activeSettingsPanel === layoutPanel) {
+        // 滑块只预览，取消时恢复已提交的布局；应用按钮已先更新 current*。
+        applyFontSize(currentFontSize);
+        applyPadding(currentPadding);
+        applyWidth(currentWidth);
+        for (const [name, value] of [['fontSize', currentFontSize], ['padding', currentPadding], ['width', currentWidth]]) {
+            document.getElementById(`${name}Slider`).value = value;
+            document.getElementById(`${name}Value`).textContent = `${value}px`;
+        }
+    }
     const trigger = settingsPanelTrigger;
     activeSettingsPanel = null;
     settingsPanelTrigger = null;
@@ -1504,13 +1531,14 @@ function applyBackgroundSettings() {
         const colorStart = document.getElementById('colorStart').value;
         const colorEnd = document.getElementById('colorEnd').value;
         const direction = document.getElementById('gradientDirection').value;
+        customBackground = { colorStart, colorEnd, direction };
         backgroundCSS = `linear-gradient(${direction}, ${colorStart} 0%, ${colorEnd} 100%)`;
     } else {
         backgroundCSS = backgroundPresets[currentBackground];
     }
     applyBackground(backgroundCSS);
-
-    closeBackgroundPanel();
+    closeAllPanels(true);
+    autoSave(markdownInput.value);
 
     // 显示成功提示
     showNotification('背景设置已更新！', 'success');
@@ -1530,6 +1558,7 @@ function applyLayoutSettings() {
     applyWidth(currentWidth);
 
     closeLayoutPanel();
+    autoSave(markdownInput.value);
 
     // 显示成功提示
     showNotification('文字布局设置已更新！', 'success');
@@ -1619,6 +1648,7 @@ async function createExactExportNode() {
         left: '-9999px',
         margin: '0',
         width: `${markdownPoster.offsetWidth}px`,
+        maxWidth: 'none',
         padding: mpComputed.padding,
         boxSizing: 'border-box',
         background: markdownPoster.style.background || mpComputed.background,
@@ -2341,6 +2371,7 @@ async function renderWithFallbackScales(node, targetWidth, targetHeight, scales)
                         clonedTarget.style.setProperty('left', '0', 'important');
                         clonedTarget.style.setProperty('margin', '0', 'important');
                         clonedTarget.style.setProperty('width', `${targetWidth}px`, 'important');
+                        clonedTarget.style.setProperty('max-width', 'none', 'important');
                         clonedTarget.style.setProperty('padding', getComputedStyle(markdownPoster).padding, 'important');
                         clonedTarget.style.setProperty('box-sizing', 'border-box', 'important');
                     }
@@ -2557,11 +2588,15 @@ window.addEventListener('error', function (e) {
 // 页面可见性改变时优化性能
 document.addEventListener('visibilitychange', function () {
     if (document.hidden) {
-        // 页面隐藏时暂停某些操作
+        // 输入预览有 250ms 防抖，离开页面前保存尚未渲染的编辑。
+        if (draftRestored) autoSave(markdownInput.value);
     } else {
         // 页面可见时恢复操作
         updatePreview();
     }
+});
+window.addEventListener('pagehide', () => {
+    if (draftRestored) autoSave(markdownInput.value);
 });
 
 // 添加一些实用的格式化快捷方法
@@ -2966,7 +3001,7 @@ function setupImageHandlers() {
 function handleImageFile(file) {
     showNotification('正在处理图片...', 'info');
 
-    convertImageToBase64(file)
+    return convertImageToBase64(file)
         .then(base64 => {
             insertImageIntoMarkdown(base64, file.name);
             showNotification('图片插入成功！', 'success');
@@ -3001,7 +3036,8 @@ function insertImageIntoMarkdown(base64, filename) {
         ? window.crypto.randomUUID()
         : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 11)}`;
     const imageReference = `madopic-image://${randomId}`;
-    const imageMarkdown = `\n![${filename}](${imageReference})\n`;
+    const altText = String(filename).replace(/[\r\n]/g, ' ').replace(/[\\\[\]]/g, '\\$&');
+    const imageMarkdown = `\n![${altText}](${imageReference})\n`;
 
     // 存储完整的图片数据供预览和导出使用
     storeImageData(imageReference, base64);
@@ -3295,9 +3331,19 @@ function restoreDraft() {
 
     // 恢复设置
     if (settings) {
-        if (settings.background) {
+        if (settings.background === 'custom' || Object.hasOwn(backgroundPresets, settings.background)) {
             currentBackground = settings.background;
-            if (backgroundPresets[currentBackground]) {
+            if (currentBackground === 'custom') {
+                const saved = settings.customBackground;
+                if (saved && /^#[\da-f]{6}$/i.test(saved.colorStart) && /^#[\da-f]{6}$/i.test(saved.colorEnd)
+                    && ['135deg', '45deg', '0deg', '90deg', '180deg', '270deg'].includes(saved.direction)) {
+                    customBackground = { colorStart: saved.colorStart, colorEnd: saved.colorEnd, direction: saved.direction };
+                }
+                document.getElementById('colorStart').value = customBackground.colorStart;
+                document.getElementById('colorEnd').value = customBackground.colorEnd;
+                document.getElementById('gradientDirection').value = customBackground.direction;
+                applyBackground(`linear-gradient(${customBackground.direction}, ${customBackground.colorStart} 0%, ${customBackground.colorEnd} 100%)`);
+            } else {
                 applyBackground(backgroundPresets[currentBackground]);
             }
         }
@@ -3334,6 +3380,7 @@ function restoreDraft() {
         }
     }
 
+    draftRestored = true;
     if (shouldRefreshPreview) {
         updateLineNumbers();
         updatePreview();
