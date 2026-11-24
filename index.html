@@ -87,41 +87,41 @@
                 <span class="subtitle">Markdown to Picture 🎨✨</span>
             </div>
             <!-- 汉堡菜单按钮（移动端显示） -->
-            <button class="hamburger-btn" id="hamburgerBtn" title="菜单" aria-label="菜单" aria-controls="toolbarRight" aria-expanded="false">
+            <button type="button" class="hamburger-btn" id="hamburgerBtn" title="菜单" aria-label="菜单" aria-controls="toolbarRight" aria-expanded="false">
                 <i aria-hidden="true" class="fas fa-bars"></i>
             </button>
             <div class="toolbar-right" id="toolbarRight">
                 <div class="mode-group" id="modeGroup" title="导出模式">
-                    <button class="btn btn-secondary btn-toggle active" id="modeFreeBtn" data-mode="free" aria-pressed="true">
-                        <i class="fas fa-expand"></i>
+                    <button type="button" class="btn btn-secondary btn-toggle active" id="modeFreeBtn" data-mode="free" aria-pressed="true">
+                        <i aria-hidden="true" class="fas fa-expand"></i>
                         <span>自由</span>
                     </button>
-                    <button class="btn btn-secondary btn-toggle" id="modeXhsBtn" data-mode="xhs" aria-pressed="false">
-                        <i class="fas fa-book"></i>
+                    <button type="button" class="btn btn-secondary btn-toggle" id="modeXhsBtn" data-mode="xhs" aria-pressed="false">
+                        <i aria-hidden="true" class="fas fa-book"></i>
                         <span>小红书</span>
                     </button>
-                    <button class="btn btn-secondary btn-toggle" id="modePyqBtn" data-mode="pyq" aria-pressed="false">
-                        <i class="fas fa-users"></i>
+                    <button type="button" class="btn btn-secondary btn-toggle" id="modePyqBtn" data-mode="pyq" aria-pressed="false">
+                        <i aria-hidden="true" class="fas fa-users"></i>
                         <span>朋友圈</span>
                     </button>
                 </div>
-                <button class="btn btn-secondary" id="backgroundBtn" aria-controls="backgroundPanel" aria-expanded="false" aria-haspopup="dialog">
-                    <i class="fas fa-palette"></i> 背景设置
+                <button type="button" class="btn btn-secondary" id="backgroundBtn" aria-controls="backgroundPanel" aria-expanded="false" aria-haspopup="dialog">
+                    <i aria-hidden="true" class="fas fa-palette"></i> 背景设置
                 </button>
-                <button class="btn btn-secondary" id="layoutBtn" aria-controls="layoutPanel" aria-expanded="false" aria-haspopup="dialog">
-                    <i class="fas fa-text-height"></i> 文字布局
+                <button type="button" class="btn btn-secondary" id="layoutBtn" aria-controls="layoutPanel" aria-expanded="false" aria-haspopup="dialog">
+                    <i aria-hidden="true" class="fas fa-text-height"></i> 文字布局
                 </button>
-                <button class="btn btn-primary" id="exportPngBtn">
-                    <i class="fas fa-image"></i> 导出PNG
+                <button type="button" class="btn btn-primary" id="exportPngBtn">
+                    <i aria-hidden="true" class="fas fa-image"></i> 导出PNG
                 </button>
-                <button class="btn btn-primary" id="exportPdfBtn">
-                    <i class="fas fa-file-pdf"></i> 导出PDF
+                <button type="button" class="btn btn-primary" id="exportPdfBtn">
+                    <i aria-hidden="true" class="fas fa-file-pdf"></i> 导出PDF
                 </button>
-                <button class="btn btn-primary" id="exportHtmlBtn">
-                    <i class="fas fa-file-code"></i> 导出HTML
+                <button type="button" class="btn btn-primary" id="exportHtmlBtn">
+                    <i aria-hidden="true" class="fas fa-file-code"></i> 导出HTML
                 </button>
                 <a href="https://github.com/ElioGrove/elio-madopic" target="_blank" rel="noopener noreferrer" class="github-link" title="查看GitHub源码" aria-label="查看 GitHub 源码">
-                    <i class="fab fa-github"></i>
+                    <i aria-hidden="true" class="fab fa-github"></i>
                 </a>
             </div>
         </div>
@@ -131,64 +131,64 @@
             <!-- 左侧编辑器 -->
             <div class="editor-panel">
                 <div class="panel-header">
-                    <h3><i class="fab fa-markdown"></i> Markdown</h3>
+                    <h3><i aria-hidden="true" class="fab fa-markdown"></i> Markdown</h3>
                     <div class="editor-tools">
-                        <button class="tool-btn" data-action="bold" title="粗体" aria-label="粗体">
-                            <i class="fas fa-bold"></i>
+                        <button type="button" class="tool-btn" data-action="bold" title="粗体" aria-label="粗体">
+                            <i aria-hidden="true" class="fas fa-bold"></i>
                         </button>
-                        <button class="tool-btn" data-action="italic" title="斜体" aria-label="斜体">
-                            <i class="fas fa-italic"></i>
+                        <button type="button" class="tool-btn" data-action="italic" title="斜体" aria-label="斜体">
+                            <i aria-hidden="true" class="fas fa-italic"></i>
                         </button>
-                        <button class="tool-btn" data-action="heading" title="标题" aria-label="标题">
-                            <i class="fas fa-heading"></i>
+                        <button type="button" class="tool-btn" data-action="heading" title="标题" aria-label="标题">
+                            <i aria-hidden="true" class="fas fa-heading"></i>
                         </button>
-                        <button class="tool-btn" data-action="list" title="列表" aria-label="列表">
-                            <i class="fas fa-list"></i>
+                        <button type="button" class="tool-btn" data-action="list" title="列表" aria-label="列表">
+                            <i aria-hidden="true" class="fas fa-list"></i>
                         </button>
-                        <button class="tool-btn" data-action="link" title="链接" aria-label="链接">
-                            <i class="fas fa-link"></i>
+                        <button type="button" class="tool-btn" data-action="link" title="链接" aria-label="链接">
+                            <i aria-hidden="true" class="fas fa-link"></i>
                         </button>
-                        <button class="tool-btn" data-action="image" title="插入图片" aria-label="插入图片">
-                            <i class="fas fa-image"></i>
-                        </button>
-                        <div class="tool-separator"></div>
-                        <button class="tool-btn" data-action="flowchart" title="插入流程图" aria-label="插入流程图">
-                            <i class="fas fa-project-diagram"></i>
-                        </button>
-                        <button class="tool-btn" data-action="sequence" title="插入序列图" aria-label="插入序列图">
-                            <i class="fas fa-exchange-alt"></i>
-                        </button>
-                        <button class="tool-btn" data-action="gantt" title="插入甘特图" aria-label="插入甘特图">
-                            <i class="fas fa-chart-gantt"></i>
-                        </button>
-                        <button class="tool-btn" data-action="pie" title="插入饼图" aria-label="插入饼图">
-                            <i class="fas fa-chart-pie"></i>
-                        </button>
-                        <button class="tool-btn" data-action="echarts" title="插入ECharts图表" aria-label="插入ECharts图表">
-                            <i class="fas fa-chart-bar"></i>
+                        <button type="button" class="tool-btn" data-action="image" title="插入图片" aria-label="插入图片">
+                            <i aria-hidden="true" class="fas fa-image"></i>
                         </button>
                         <div class="tool-separator"></div>
-                        <button class="tool-btn" data-action="einstein" title="插入质能守恒公式" aria-label="插入质能守恒公式">
-                            <i class="fas fa-atom"></i>
+                        <button type="button" class="tool-btn" data-action="flowchart" title="插入流程图" aria-label="插入流程图">
+                            <i aria-hidden="true" class="fas fa-project-diagram"></i>
                         </button>
-                        <button class="tool-btn" data-action="math" title="插入数学公式" aria-label="插入数学公式">
-                            <i class="fas fa-square-root-alt"></i>
+                        <button type="button" class="tool-btn" data-action="sequence" title="插入序列图" aria-label="插入序列图">
+                            <i aria-hidden="true" class="fas fa-exchange-alt"></i>
                         </button>
-                        <button class="tool-btn" data-action="physics" title="插入物理公式" aria-label="插入物理公式">
-                            <i class="fas fa-flask"></i>
+                        <button type="button" class="tool-btn" data-action="gantt" title="插入甘特图" aria-label="插入甘特图">
+                            <i aria-hidden="true" class="fas fa-chart-gantt"></i>
                         </button>
-                        <button class="tool-btn" data-action="chemistry" title="插入化学公式" aria-label="插入化学公式">
-                            <i class="fas fa-vial"></i>
+                        <button type="button" class="tool-btn" data-action="pie" title="插入饼图" aria-label="插入饼图">
+                            <i aria-hidden="true" class="fas fa-chart-pie"></i>
+                        </button>
+                        <button type="button" class="tool-btn" data-action="echarts" title="插入ECharts图表" aria-label="插入ECharts图表">
+                            <i aria-hidden="true" class="fas fa-chart-bar"></i>
                         </button>
                         <div class="tool-separator"></div>
-                        <button class="tool-btn" data-action="card" title="插入卡片" aria-label="插入卡片">
-                            <i class="fas fa-id-card"></i>
+                        <button type="button" class="tool-btn" data-action="einstein" title="插入质能守恒公式" aria-label="插入质能守恒公式">
+                            <i aria-hidden="true" class="fas fa-atom"></i>
                         </button>
-                        <button class="tool-btn" data-action="empty-line" title="加入空行" aria-label="加入空行">
-                            <i class="fas fa-paragraph"></i>
+                        <button type="button" class="tool-btn" data-action="math" title="插入数学公式" aria-label="插入数学公式">
+                            <i aria-hidden="true" class="fas fa-square-root-alt"></i>
                         </button>
-                        <button class="tool-btn" data-action="clear" title="清空" aria-label="清空">
-                            <i class="fas fa-trash"></i>
+                        <button type="button" class="tool-btn" data-action="physics" title="插入物理公式" aria-label="插入物理公式">
+                            <i aria-hidden="true" class="fas fa-flask"></i>
+                        </button>
+                        <button type="button" class="tool-btn" data-action="chemistry" title="插入化学公式" aria-label="插入化学公式">
+                            <i aria-hidden="true" class="fas fa-vial"></i>
+                        </button>
+                        <div class="tool-separator"></div>
+                        <button type="button" class="tool-btn" data-action="card" title="插入卡片" aria-label="插入卡片">
+                            <i aria-hidden="true" class="fas fa-id-card"></i>
+                        </button>
+                        <button type="button" class="tool-btn" data-action="empty-line" title="加入空行" aria-label="加入空行">
+                            <i aria-hidden="true" class="fas fa-paragraph"></i>
+                        </button>
+                        <button type="button" class="tool-btn" data-action="clear" title="清空" aria-label="清空">
+                            <i aria-hidden="true" class="fas fa-trash"></i>
                         </button>
                     </div>
                 </div>
@@ -228,14 +228,14 @@
             <!-- 右侧预览面板 -->
             <div class="preview-panel">
                 <div class="panel-header">
-                    <h3><i class="fas fa-eye"></i> 实时预览</h3>
+                    <h3><i aria-hidden="true" class="fas fa-eye"></i> 实时预览</h3>
                     <div class="preview-tools">
-                        <button class="tool-btn" id="zoomOut" title="缩小" aria-label="缩小">
-                            <i class="fas fa-search-minus"></i>
+                        <button type="button" class="tool-btn" id="zoomOut" title="缩小" aria-label="缩小">
+                            <i aria-hidden="true" class="fas fa-search-minus"></i>
                         </button>
                         <span class="zoom-level">100%</span>
-                        <button class="tool-btn" id="zoomIn" title="放大" aria-label="放大">
-                            <i class="fas fa-search-plus"></i>
+                        <button type="button" class="tool-btn" id="zoomIn" title="放大" aria-label="放大">
+                            <i aria-hidden="true" class="fas fa-search-plus"></i>
                         </button>
                     </div>
                 </div>
@@ -254,7 +254,7 @@
         <!-- 背景设置面板 -->
         <div class="background-panel" id="backgroundPanel" role="dialog" aria-modal="true" aria-label="背景设置" aria-hidden="true" inert>
             <div class="panel-content">
-                <h3><i class="fas fa-palette"></i> 背景设置</h3>
+                <h3><i aria-hidden="true" class="fas fa-palette"></i> 背景设置</h3>
 
                 <div class="setting-section">
                     <div class="option-group">
@@ -274,17 +274,17 @@
                         <label>自定义颜色：</label>
                         <div class="color-inputs">
                             <div class="color-input-group">
-                                <label>起始色：</label>
+                                <label for="colorStart">起始色：</label>
                                 <input type="color" id="colorStart" aria-label="起始色" value="#A755F7">
                             </div>
                             <div class="color-input-group">
-                                <label>结束色：</label>
+                                <label for="colorEnd">结束色：</label>
                                 <input type="color" id="colorEnd" aria-label="结束色" value="#6C23AA">
                             </div>
                         </div>
                     </div>
                     <div class="option-group">
-                        <label>渐变方向：</label>
+                        <label for="gradientDirection">渐变方向：</label>
                         <select id="gradientDirection" aria-label="渐变方向">
                             <option value="135deg">左上到右下</option>
                             <option value="45deg">左下到右上</option>
@@ -297,8 +297,8 @@
                 </div>
 
                 <div class="panel-actions">
-                    <button class="btn btn-secondary" id="cancelBackground">取消</button>
-                    <button class="btn btn-primary" id="applyBackground">应用</button>
+                    <button type="button" class="btn btn-secondary" id="cancelBackground">取消</button>
+                    <button type="button" class="btn btn-primary" id="applyBackground">应用</button>
                 </div>
             </div>
         </div>
@@ -306,13 +306,13 @@
         <!-- 文字布局设置面板 -->
         <div class="background-panel" id="layoutPanel" role="dialog" aria-modal="true" aria-label="文字布局设置" aria-hidden="true" inert>
             <div class="panel-content">
-                <h3><i class="fas fa-text-height"></i> 文字布局设置</h3>
+                <h3><i aria-hidden="true" class="fas fa-text-height"></i> 文字布局设置</h3>
 
                 <!-- 文字设置 -->
                 <div class="setting-section">
-                    <h4><i class="fas fa-font"></i> 文字设置</h4>
+                    <h4><i aria-hidden="true" class="fas fa-font"></i> 文字设置</h4>
                     <div class="option-group">
-                        <label>文字大小：</label>
+                        <label for="fontSizeSlider">文字大小：</label>
                         <div class="slider-group">
                             <input type="range" id="fontSizeSlider" aria-label="文字大小" min="14" max="22" value="18" step="0.5">
                             <span class="slider-value" id="fontSizeValue">18px</span>
@@ -322,16 +322,16 @@
 
                 <!-- 布局设置 -->
                 <div class="setting-section">
-                    <h4><i class="fas fa-expand-arrows-alt"></i> 布局设置</h4>
+                    <h4><i aria-hidden="true" class="fas fa-expand-arrows-alt"></i> 布局设置</h4>
                     <div class="option-group">
-                        <label>整体宽度：</label>
+                        <label for="widthSlider">整体宽度：</label>
                         <div class="slider-group">
                             <input type="range" id="widthSlider" aria-label="整体宽度" min="480" max="800" value="640" step="20">
                             <span class="slider-value" id="widthValue">640px</span>
                         </div>
                     </div>
                     <div class="option-group">
-                        <label>卡片边距：</label>
+                        <label for="paddingSlider">卡片边距：</label>
                         <div class="slider-group">
                             <input type="range" id="paddingSlider" aria-label="卡片边距" min="8" max="60" value="24" step="2">
                             <span class="slider-value" id="paddingValue">24px</span>
@@ -340,8 +340,8 @@
                 </div>
 
                 <div class="panel-actions">
-                    <button class="btn btn-secondary" id="cancelLayout">取消</button>
-                    <button class="btn btn-primary" id="applyLayout">应用</button>
+                    <button type="button" class="btn btn-secondary" id="cancelLayout">取消</button>
+                    <button type="button" class="btn btn-primary" id="applyLayout">应用</button>
                 </div>
             </div>
         </div>

@@ -96,10 +96,6 @@ body {
     margin-right: 2px;
 }
 
-.toolbar-left h1 i {
-    color: var(--primary-color);
-}
-
 .subtitle {
     font-size: 13px;
     color: var(--text-tertiary);
@@ -292,7 +288,6 @@ body {
 }
 
 .line-numbers {
-    counter-reset: linenumber;
     user-select: none;
     pointer-events: none;
     width: 44px;

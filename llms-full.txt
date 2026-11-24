@@ -1,6 +1,6 @@
 # Madopic Full AI Context
 
-Madopic is an open source Markdown to picture tool produced by ELIO AI LAB. The public website is https://madopic.thus.chat/ and the source repository is https://github.com/ElioGrove/Madopic.
+Madopic is an open source Markdown to picture tool produced by ELIO AI LAB. The public website is https://madopic.thus.chat/ and the source repository is https://github.com/ElioGrove/elio-madopic.
 
 ## One Sentence Summary
 

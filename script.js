@@ -293,9 +293,7 @@ class MathRenderer {
             // 检查mhchem扩展是否可用
             const hasMhchem = typeof katex.__defineMacro !== 'undefined' ||
                 (window.katex && window.katex.__plugins && window.katex.__plugins['mhchem']);
-            if (hasMhchem) {
-                console.log('KaTeX with mhchem extension loaded successfully');
-            } else {
+            if (!hasMhchem) {
                 console.warn('KaTeX loaded but mhchem extension may not be available');
             }
         }
@@ -448,7 +446,6 @@ class DiagramRenderer {
         if (this.isMermaidLoaded) {
             try {
                 mermaid.initialize(this.mermaidConfig);
-                console.log('Mermaid initialized successfully');
             } catch (error) {
                 console.error('Mermaid initialization error:', error);
                 this.isMermaidLoaded = false;
@@ -488,6 +485,7 @@ class DiagramRenderer {
         wrapper.className = 'diagram-error';
         const icon = document.createElement('i');
         icon.className = 'fas fa-exclamation-triangle';
+        icon.setAttribute('aria-hidden', 'true');
         const title = document.createElement('div');
         title.className = 'error-title';
         title.textContent = '图表渲染错误';
@@ -632,6 +630,7 @@ class EChartsRenderer {
         `;
         const icon = document.createElement('i');
         icon.className = 'fas fa-exclamation-triangle';
+        icon.setAttribute('aria-hidden', 'true');
         icon.style.marginRight = '8px';
         const text = document.createTextNode(`ECharts Error: ${errorMessage}`);
         wrapper.append(icon, text);
@@ -1356,21 +1355,21 @@ function showEmptyPreview() {
     posterContent.innerHTML = `
         <div class="empty-preview">
             <div class="empty-icon">
-                <i class="fab fa-markdown"></i>
+                <i aria-hidden="true" class="fab fa-markdown"></i>
             </div>
             <h3>开始创作吧！</h3>
             <p>在左侧编辑器中输入 Markdown 内容</p>
             <div class="empty-tips">
                 <div class="tip-item">
-                    <i class="fas fa-lightbulb"></i>
+                    <i aria-hidden="true" class="fas fa-lightbulb"></i>
                     <span>支持标题、列表、链接、图片等格式</span>
                 </div>
                 <div class="tip-item">
-                    <i class="fas fa-keyboard"></i>
+                    <i aria-hidden="true" class="fas fa-keyboard"></i>
                     <span>使用工具栏快捷按钮快速插入格式</span>
                 </div>
                 <div class="tip-item">
-                    <i class="fas fa-palette"></i>
+                    <i aria-hidden="true" class="fas fa-palette"></i>
                     <span>点击"自定义"按钮调整背景和样式</span>
                 </div>
             </div>
@@ -2441,6 +2440,7 @@ function showNotification(message, type = 'info') {
     content.className = 'notification-content';
     const icon = document.createElement('i');
     icon.className = `fas ${getNotificationIcon(type)}`;
+    icon.setAttribute('aria-hidden', 'true');
     const text = document.createElement('span');
     text.textContent = message;
     content.append(icon, text);
@@ -2973,7 +2973,7 @@ function setupImageHandlers() {
 
     // 文件选择处理
     imageInput.addEventListener('change', function (e) {
-        const file = e.target.files[0];
+        const file = e.target.files?.[0];
         if (file && file.type.startsWith('image/')) {
             handleImageFile(file);
         }
@@ -2983,7 +2983,8 @@ function setupImageHandlers() {
 
     // 剪贴板粘贴图片处理
     markdownInput.addEventListener('paste', function (e) {
-        const items = e.clipboardData.items;
+        const items = e.clipboardData?.items;
+        if (!items) return;
         for (let i = 0; i < items.length; i++) {
             const item = items[i];
             if (item.type.startsWith('image/')) {
@@ -3225,7 +3226,8 @@ function setupDragDropImage() {
         e.stopPropagation();
         markdownInput.classList.remove('drag-over');
 
-        const files = e.dataTransfer.files;
+        const files = e.dataTransfer?.files;
+        if (!files) return;
         for (const file of files) {
             if (file.type.startsWith('image/')) {
                 await handleImageFile(file);
@@ -3267,6 +3269,14 @@ function setupPinchZoom() {
             }
         }
     }, { passive: true });
+
+    const resetPinch = (e) => {
+        if (e.touches.length < 2) {
+            initialDistance = 0;
+        }
+    };
+    previewContainer.addEventListener('touchend', resetPinch, { passive: true });
+    previewContainer.addEventListener('touchcancel', resetPinch, { passive: true });
 }
 
 // ===== 汉堡菜单（移动端响应式） =====
@@ -3418,6 +3428,4 @@ async function initOptimizations() {
 
     // 设置汉堡菜单
     setupHamburgerMenu();
-
-    console.log('Madopic 优化功能已初始化');
 }
