@@ -12,6 +12,9 @@ const headers = read('_headers');
 
 assert.match(headers, /^\/\*\s*\n(?:[ \t]+[^\n]+\n)*[ \t]+Content-Security-Policy:\s*frame-ancestors 'self';\s*$/m, 'all static pages must restrict framing to the same origin');
 assert.match(headers, /^[ \t]+X-Frame-Options:\s*SAMEORIGIN\s*$/m, 'older browsers must also reject cross-origin framing');
+assert.match(headers, /^[ \t]+X-Content-Type-Options:\s*nosniff\s*$/m, 'static assets must opt out of MIME sniffing');
+assert.match(headers, /^[ \t]+Referrer-Policy:\s*strict-origin-when-cross-origin\s*$/m, 'responses must send strict-origin-when-cross-origin referrer policy');
+assert.match(headers, /^[ \t]+Permissions-Policy:\s*camera=\(\),\s*microphone=\(\),\s*geolocation=\(\)/m, 'responses must restrict unused browser hardware permissions');
 assert.ok(!index.match(/<meta[^>]+http-equiv="Content-Security-Policy"[^>]+frame-ancestors/), 'unsupported meta framing policy must live in HTTP response headers');
 assert.ok(headers.split('\n').every(line => line.length <= 2000), 'Cloudflare header rules must fit the platform line limit');
 
@@ -117,3 +120,18 @@ assert.match(
 );
 assert.ok(!script.includes('printWindow.print()'), 'PDF export must not open the browser print dialog');
 assert.match(index, /connect-src[^;]*https:\/\/raw\.githubusercontent\.com/, 'CSP must allow the PDF font request');
+
+assert.ok(!/marked\.setOptions\([\s\S]*?\bsanitize\s*:/.test(script), 'dead Marked v4 sanitize option must be removed');
+assert.ok(!/marked\.setOptions\([\s\S]*?\bhighlight\s*:/.test(script), 'dead Marked v4 highlight option must be removed');
+assert.ok(script.includes("clonedDoc.querySelectorAll('.mermaid-diagram svg, .mermaid svg')"), 'PNG export clone must match rendered .mermaid-diagram SVGs');
+assert.match(script, /await cardRenderer\.renderCards\(cloneContent\);[\s\S]*?Prism\.highlightAllUnder\(cloneContent\)/, 'export clones must re-highlight code inside re-rendered cards');
+assert.ok(script.includes("fetchCssBySelector('link[rel=\"stylesheet\"][href*=\"prism\"]')"), 'HTML export must include Prism stylesheet');
+
+assert.match(style, /--shadow-lg:/, 'missing --shadow-lg custom property must be defined');
+assert.match(style, /\.app\s*\{[\s\S]*?height:\s*100dvh;/, 'app container should use dynamic viewport height');
+assert.match(style, /@media\s*\(prefers-reduced-motion:\s*reduce\)/, 'stylesheet must honor prefers-reduced-motion');
+assert.ok(
+  style.indexOf('@media (max-width: 900px)') < style.indexOf('@media (max-width: 768px)')
+    && style.indexOf('@media (max-width: 768px)') < style.indexOf('@media (max-width: 600px)'),
+  'max-width media queries must be ordered from widest to narrowest breakpoint',
+);

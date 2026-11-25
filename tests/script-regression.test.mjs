@@ -59,11 +59,16 @@ const getElement = (id) => {
   return elements.get(id);
 };
 
+const documentListeners = new Map();
 const documentStub = {
   readyState: 'loading',
+  title: 'Madopic Test',
   body: createElement(),
   documentElement: createElement(),
-  addEventListener() {},
+  addEventListener(type, listener) {
+    if (!documentListeners.has(type)) documentListeners.set(type, []);
+    documentListeners.get(type).push(listener);
+  },
   querySelector() { return createElement(); },
   querySelectorAll() { return []; },
   getElementById: getElement,
@@ -121,6 +126,8 @@ const context = vm.createContext({
 
 vm.runInContext(source, context, { filename: 'script.js' });
 const run = (code) => vm.runInContext(code, context);
+const originalUpdatePreview = run('updatePreview');
+const originalUpdateLineNumbers = run('updateLineNumbers');
 
 assert.equal(
   run('backgroundPresets.gradient1'),
@@ -322,3 +329,291 @@ const opaqueResult = run(`trimTransparentEdges({
 assert.equal(opaqueResult, null, 'opaque poster edges must remain intact');
 assert.equal(context.cornerReads.length, 4);
 assert.ok(context.cornerReads.every(read => read.width === 1 && read.height === 1), 'opaque posters must not allocate a full RGBA pixel buffer');
+
+// ===== P0 Security: sanitizeEChartsConfig regression tests =====
+const echartsConfig = JSON.parse(JSON.stringify({
+  tooltip: [
+    {
+      trigger: 'axis',
+      formatter: '<img src=x onerror=alert(1)>{b}',
+      extraCssText: 'position:fixed;inset:0;z-index:999999;background:red',
+      axisPointer: {
+        label: {
+          formatter: '<svg onload=alert(1)>{value}',
+        },
+      },
+    },
+    {
+      trigger: 'item',
+      formatter: '<script>alert(2)</script>{a}',
+      extraCssText: 'background:url(https://evil.test/leak)',
+    },
+  ],
+  xAxis: [
+    {
+      type: 'category',
+      axisPointer: {
+        label: {
+          formatter: '<img src=x onerror=alert(3)>',
+        },
+      },
+    },
+  ],
+  yAxis: {
+    type: 'value',
+    axisPointer: {
+      label: {
+        formatter: '<iframe srcdoc="x"></iframe>',
+      },
+    },
+  },
+  series: [
+    {
+      type: 'bar',
+      tooltip: {
+        formatter: '<img src=x onerror=alert(4)>',
+        extraCssText: 'pointer-events:auto;position:fixed',
+      },
+      data: [
+        {
+          value: 42,
+          tooltip: {
+            formatter: '<script>alert(5)</script>',
+            extraCssText: 'opacity:0',
+          },
+        },
+      ],
+    },
+  ],
+}));
+context.__testEChartsConfig = echartsConfig;
+run('sanitizeEChartsConfig(__testEChartsConfig)');
+assert.ok(!echartsConfig.tooltip[0].formatter.includes('<img'), 'array tooltip[0].formatter must be sanitized');
+assert.ok(!echartsConfig.tooltip[1].formatter.includes('<script'), 'array tooltip[1].formatter must be sanitized');
+assert.equal(Object.hasOwn(echartsConfig.tooltip[0], 'extraCssText'), false, 'array tooltip[0].extraCssText must be stripped');
+assert.equal(Object.hasOwn(echartsConfig.tooltip[1], 'extraCssText'), false, 'array tooltip[1].extraCssText must be stripped');
+assert.ok(!echartsConfig.tooltip[0].axisPointer.label.formatter.includes('<svg'), 'tooltip.axisPointer.label.formatter must be sanitized');
+assert.ok(!echartsConfig.xAxis[0].axisPointer.label.formatter.includes('<img'), 'xAxis array axisPointer.label.formatter must be sanitized');
+assert.ok(!echartsConfig.yAxis.axisPointer.label.formatter.includes('<iframe'), 'yAxis axisPointer.label.formatter must be sanitized');
+assert.ok(!echartsConfig.series[0].tooltip.formatter.includes('<img'), 'nested series[i].tooltip.formatter must be sanitized');
+assert.equal(Object.hasOwn(echartsConfig.series[0].tooltip, 'extraCssText'), false, 'nested series[i].tooltip.extraCssText must be stripped');
+assert.ok(!echartsConfig.series[0].data[0].tooltip.formatter.includes('<script'), 'nested series data tooltip.formatter must be sanitized');
+assert.equal(Object.hasOwn(echartsConfig.series[0].data[0].tooltip, 'extraCssText'), false, 'nested series data tooltip.extraCssText must be stripped');
+
+const objectTooltipConfig = {
+  tooltip: {
+    formatter: '<img src=x onerror=alert(1)>{b}',
+    extraCssText: 'position:fixed;top:0;left:0',
+  },
+};
+context.__testObjectTooltipConfig = objectTooltipConfig;
+run('sanitizeEChartsConfig(__testObjectTooltipConfig)');
+assert.ok(!objectTooltipConfig.tooltip.formatter.includes('<img'), 'object tooltip.formatter must be sanitized');
+assert.equal(Object.hasOwn(objectTooltipConfig.tooltip, 'extraCssText'), false, 'object tooltip.extraCssText must be stripped');
+
+// ===== P1 Core Bugs: line numbers scroll sync =====
+context.updateLineNumbers = originalUpdateLineNumbers;
+run(`
+  lineNumbersEl.style.height = '';
+  markdownInput.value = 'line1\\nline2\\nline3\\nline4';
+  markdownInput.scrollHeight = 1600;
+  markdownInput.scrollTop = 320;
+  updateLineNumbers();
+`);
+assert.equal(run('lineNumbersEl.textContent'), '1\n2\n3\n4', 'line numbers must match line count');
+assert.equal(run('lineNumbersEl.style.height'), '', 'line numbers must not override container height with scrollHeight');
+assert.equal(run('lineNumbersEl.scrollTop'), 320, 'line numbers must sync scrollTop with editor');
+
+// ===== P1 Core Bugs: Cmd/Ctrl+Shift+Z case-insensitivity & line numbers sync =====
+run(`
+  undoRedoManager.history = [];
+  undoRedoManager.index = -1;
+  markdownInput.value = 'one';
+  undoRedoManager.push('one');
+  markdownInput.value = 'one\\ntwo\\nthree';
+  undoRedoManager.push('one\\ntwo\\nthree');
+  updateLineNumbers();
+`);
+const keydownListeners = documentListeners.get('keydown') || [];
+assert.ok(keydownListeners.length > 0, 'undo/redo keydown listener must be registered');
+for (const listener of keydownListeners) {
+  listener({
+    metaKey: true,
+    ctrlKey: false,
+    shiftKey: false,
+    altKey: false,
+    key: 'z',
+    target: run('markdownInput'),
+    preventDefault() {},
+  });
+}
+assert.equal(run('markdownInput.value'), 'one', 'Cmd+Z must undo');
+assert.equal(run('lineNumbersEl.textContent'), '1', 'undo must immediately sync line numbers');
+for (const listener of keydownListeners) {
+  listener({
+    metaKey: true,
+    ctrlKey: false,
+    shiftKey: true,
+    altKey: false,
+    key: 'Z',
+    target: run('markdownInput'),
+    preventDefault() {},
+  });
+}
+assert.equal(run('markdownInput.value'), 'one\ntwo\nthree', 'Cmd+Shift+Z (uppercase Z) must redo');
+assert.equal(run('lineNumbersEl.textContent'), '1\n2\n3', 'redo must immediately sync line numbers');
+
+// ===== P1 Core Bugs: renderPreview A -> B -> A async race =====
+context.updatePreview = originalUpdatePreview;
+context.marked = { parse: (md) => `<p>${md}</p>` };
+context.Prism = undefined;
+run(`
+  hasInitialPreviewRendered = false;
+  lastRenderedMarkdown = '';
+  pendingPreviewMarkdown = null;
+  previewRenderPromise = null;
+  posterContent.innerHTML = '';
+  markdownInput.value = 'Doc A';
+`);
+await run('updatePreview()');
+assert.equal(run('lastRenderedMarkdown'), 'Doc A');
+assert.equal(run('posterContent.innerHTML'), '&lt;p&gt;Doc A&lt;/p&gt;');
+
+let releaseDiagramB;
+let diagramBStarted;
+const diagramBStartedPromise = new Promise((resolve) => { diagramBStarted = resolve; });
+const originalRenderDiagrams = run('diagramRenderer.renderDiagrams');
+context.__raceRenderDiagrams = async () => {
+  if (run('posterContent.innerHTML').includes('Doc B')) {
+    diagramBStarted();
+    await new Promise((resolve) => { releaseDiagramB = resolve; });
+  }
+};
+run('diagramRenderer.renderDiagrams = __raceRenderDiagrams;');
+try {
+  run("markdownInput.value = 'Doc B';");
+  const renderB = run('updatePreview()');
+  await diagramBStartedPromise;
+  // Switch back to Doc A while Doc B is in-flight after mutating posterContent.innerHTML
+  run("markdownInput.value = 'Doc A';");
+  const renderA = run('updatePreview()');
+  releaseDiagramB();
+  await Promise.all([renderB, renderA]);
+  assert.equal(run('lastRenderedMarkdown'), 'Doc A', 'A -> B -> A must finish with A cached');
+  assert.equal(run('posterContent.innerHTML'), '&lt;p&gt;Doc A&lt;/p&gt;', 'A -> B -> A must re-render A instead of stalling on partial B');
+} finally {
+  context.__originalRenderDiagrams = originalRenderDiagrams;
+  run('diagramRenderer.renderDiagrams = __originalRenderDiagrams;');
+}
+
+// ===== P1 Export Fidelity & URL Safety =====
+const standaloneHtml = run(`buildStandaloneHTML(
+  {
+    cloneNode() {
+      return {
+        style: {},
+        querySelector() { return null; },
+        outerHTML: '<div id="madopic-export-poster">ok</div>',
+      };
+    },
+  },
+  {
+    localCss: { inline: 'body { color: #111; } </style><script>alert(1)</script>', href: '' },
+    katexCss: { inline: '', href: 'https://cdn.jsdelivr.net/npm/katex@0.18.2/dist/katex.min.css' },
+    prismCss: { inline: '.token.keyword { color: #cc99cd; } </STYLE>', href: '' },
+  }
+)`);
+assert.ok(standaloneHtml.includes('.token.keyword'), 'exported HTML must include Prism highlight CSS');
+assert.ok(!standaloneHtml.includes('</style><script>alert(1)</script>'), 'raw </style> in injected CSS must be escaped');
+assert.ok(!standaloneHtml.includes('</STYLE>'), 'case-insensitive </STYLE> in injected CSS must be escaped');
+
+for (const signedUrl of [
+  'https://bucket.s3.amazonaws.com/a.png?X-Amz-Signature=deadbeef&X-Amz-Expires=300',
+  'https://bucket.oss-cn-hangzhou.aliyuncs.com/a.png?OSSAccessKeyId=abc&Expires=123&Signature=xyz',
+  'https://cdn.example.com/a.png?auth_key=123-0-0-abc',
+  'https://cdn.example.com/a.png?token=secret123',
+  'https://user:pass@cdn.example.com/private.png',
+]) {
+  assert.equal(run(`isSignedOrTokenizedUrl(new URL(${JSON.stringify(signedUrl)}))`), true, `${signedUrl} must be detected as signed/tokenized`);
+  assert.equal(run(`shouldProxyImageUrl(new URL(${JSON.stringify(signedUrl)}))`), false, `${signedUrl} must never be forwarded to images.weserv.nl`);
+}
+
+for (const privateUrl of [
+  'http://localhost:8080/a.png',
+  'http://127.0.0.1/a.png',
+  'http://192.168.1.25/a.png',
+  'http://10.0.0.8/a.png',
+  'http://172.16.0.5/a.png',
+  'http://169.254.169.254/latest/meta-data/',
+  'http://[::1]:3000/a.png',
+  'http://[::ffff:127.0.0.1]/a.png',
+  'http://intranet/logo.png',
+  'http://printer.local/status.png',
+]) {
+  assert.equal(run(`shouldProxyImageUrl(new URL(${JSON.stringify(privateUrl)}))`), false, `${privateUrl} must not be forwarded to images.weserv.nl`);
+}
+
+assert.equal(run('isSignedOrTokenizedUrl(new URL("https://cdn.example.com/photo.jpg?w=800"))'), false, 'plain public image URL should not be flagged as signed');
+assert.equal(run('shouldProxyImageUrl(new URL("https://cdn.example.com/photo.jpg?w=800"))'), true, 'plain public cross-origin image URL may use proxy fallback');
+
+// Verify prepareImagesForExport leaves signed URL untouched and cache-busts regular public URL
+const signedImg = createElement({
+  src: 'https://bucket.s3.amazonaws.com/a.png?X-Amz-Signature=deadbeef&Expires=300',
+  complete: false,
+  naturalWidth: 0,
+  addEventListener(event, fn) {
+    if (event === 'load') this._onLoad = fn;
+  },
+});
+const publicImg = createElement({
+  src: 'https://cdn.example.com/photo.jpg?w=800',
+  complete: false,
+  naturalWidth: 0,
+  addEventListener(event, fn) {
+    if (event === 'load') this._onLoad = fn;
+  },
+});
+context.__testImgRoot = {
+  querySelectorAll() { return [signedImg, publicImg]; },
+};
+const prepPromise = run('prepareImagesForExport(__testImgRoot)');
+signedImg._onLoad?.();
+publicImg._onLoad?.();
+await prepPromise;
+assert.equal(
+  signedImg.src,
+  'https://bucket.s3.amazonaws.com/a.png?X-Amz-Signature=deadbeef&Expires=300',
+  'prepareImagesForExport must not append madopic_cache_bust to signed URLs',
+);
+assert.ok(
+  publicImg.src.includes('madopic_cache_bust='),
+  'prepareImagesForExport should still cache-bust unsigned public URLs',
+);
+
+// Verify tryProxyImage end-to-end behavior
+const lanImg = createElement({ src: 'http://192.168.1.50/secret.png' });
+context.__testLanImg = lanImg;
+await run('tryProxyImage(__testLanImg)');
+assert.equal(lanImg.src, 'http://192.168.1.50/secret.png', 'tryProxyImage must not proxy LAN IPs');
+assert.equal(lanImg.dataset.madopicProxied, undefined);
+
+const tokenImg = createElement({ src: 'https://cdn.example.com/file.png?token=abc123' });
+context.__testTokenImg = tokenImg;
+await run('tryProxyImage(__testTokenImg)');
+assert.equal(tokenImg.src, 'https://cdn.example.com/file.png?token=abc123', 'tryProxyImage must not proxy tokenized URLs');
+assert.equal(tokenImg.dataset.madopicProxied, undefined);
+
+const proxiedPublicImg = createElement({
+  src: 'https://cdn.example.com/public.png',
+  addEventListener(event, fn) {
+    if (event === 'load') this._onLoad = fn;
+  },
+});
+context.__testProxiedPublicImg = proxiedPublicImg;
+const proxyPromise = run('tryProxyImage(__testProxiedPublicImg)');
+proxiedPublicImg._onLoad?.();
+await proxyPromise;
+assert.ok(
+  proxiedPublicImg.src.startsWith('https://images.weserv.nl/?url='),
+  'tryProxyImage should proxy eligible cross-origin public URLs',
+);

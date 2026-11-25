@@ -700,6 +700,24 @@ const echartsRenderer = new EChartsRenderer();
 
 // JSON 图表仍含少数 HTML/URL 配置入口，需与 Markdown 使用相同的边界。
 function sanitizeEChartsConfig(config) {
+    const sanitizeTooltipEntry = (entry) => {
+        if (!entry || typeof entry !== 'object') return;
+        if (typeof entry.formatter === 'string') {
+            entry.formatter = sanitizeHTML(entry.formatter);
+        }
+        if (Object.hasOwn(entry, 'extraCssText')) {
+            delete entry.extraCssText;
+        }
+    };
+    const sanitizeAxisPointerEntry = (entry) => {
+        if (!entry || typeof entry !== 'object') return;
+        const labels = Array.isArray(entry.label) ? entry.label : [entry.label];
+        for (const label of labels) {
+            if (label && typeof label === 'object' && typeof label.formatter === 'string') {
+                label.formatter = sanitizeHTML(label.formatter);
+            }
+        }
+    };
     const pending = [config];
     const visited = new WeakSet();
     while (pending.length) {
@@ -708,12 +726,24 @@ function sanitizeEChartsConfig(config) {
         visited.add(item);
         for (const key of Object.keys(item)) {
             const value = item[key];
-            if (['__proto__', 'constructor', 'prototype'].includes(key)) {
+            if (['__proto__', 'constructor', 'prototype', 'extraCssText'].includes(key)) {
                 delete item[key];
+                continue;
             } else if ((key === 'link' || key === 'sublink') && typeof value === 'string' && !isSafeUrl(value)) {
                 delete item[key];
-            } else if (key === 'tooltip' && value && typeof value.formatter === 'string') {
-                value.formatter = sanitizeHTML(value.formatter);
+                continue;
+            } else if (key === 'tooltip' && value && typeof value === 'object') {
+                if (Array.isArray(value)) {
+                    value.forEach(sanitizeTooltipEntry);
+                } else {
+                    sanitizeTooltipEntry(value);
+                }
+            } else if (key === 'axisPointer' && value && typeof value === 'object') {
+                if (Array.isArray(value)) {
+                    value.forEach(sanitizeAxisPointerEntry);
+                } else {
+                    sanitizeAxisPointerEntry(value);
+                }
             } else if (key === 'dataView' && value && typeof value === 'object') {
                 if (typeof value.title === 'string') value.title = escapeHtml(value.title);
                 if (Array.isArray(value.lang)) value.lang = value.lang.map(escapeHtml);
@@ -954,17 +984,10 @@ if (document.readyState === 'loading') {
 
 // 初始化应用
 function initializeApp() {
-    // 配置 marked 选项
+    // 配置 marked 选项（HTML 清理由 DOMPurify 负责，代码高亮由 Prism.js 负责）
     marked.setOptions({
         breaks: true,
-        gfm: true,
-        // 安全性：启用 HTML 清理以防止 XSS 攻击
-        // 注意：marked 的 sanitize 在新版本中已废弃，建议使用 DOMPurify
-        // 这里保持 false 以支持自定义 HTML，但在实际渲染时应手动清理
-        sanitize: false,
-        highlight: function (code, lang) {
-            return code;
-        }
+        gfm: true
     });
 
     // 设置初始背景
@@ -1257,6 +1280,8 @@ async function renderPreview(markdownText) {
     updateLineNumbers();
     // WeakMap 不会释放 ECharts 内部注册表和 ResizeObserver，需主动销毁。
     echartsRenderer.destroyAll(posterContent);
+    // 即将变更预览 DOM，先使缓存失效，避免中途取消后 A -> B -> A 跳过重绘。
+    lastRenderedMarkdown = '';
 
     // 检查是否为空内容
     if (!markdownText) {
@@ -1298,15 +1323,24 @@ async function renderPreview(markdownText) {
 
     // 渲染图表
     await diagramRenderer.renderDiagrams(posterContent);
-    if (pendingPreviewMarkdown !== null && pendingPreviewMarkdown !== markdownText) return;
+    if (pendingPreviewMarkdown !== null && pendingPreviewMarkdown !== markdownText) {
+        lastRenderedMarkdown = '';
+        return;
+    }
 
     // 渲染 ECharts 图表
     await echartsRenderer.renderECharts(posterContent);
-    if (pendingPreviewMarkdown !== null && pendingPreviewMarkdown !== markdownText) return;
+    if (pendingPreviewMarkdown !== null && pendingPreviewMarkdown !== markdownText) {
+        lastRenderedMarkdown = '';
+        return;
+    }
 
     // 渲染卡片
     await cardRenderer.renderCards(posterContent);
-    if (pendingPreviewMarkdown !== null && pendingPreviewMarkdown !== markdownText) return;
+    if (pendingPreviewMarkdown !== null && pendingPreviewMarkdown !== markdownText) {
+        lastRenderedMarkdown = '';
+        return;
+    }
 
     // 代码高亮（Prism.js）
     if (typeof Prism !== 'undefined') {
@@ -1340,8 +1374,6 @@ function updateLineNumbers() {
         content += (i === 1 ? '' : '\n') + i;
     }
     lineNumbersEl.textContent = content || '1';
-    // 高度同步
-    lineNumbersEl.style.height = markdownInput.scrollHeight + 'px';
     syncLineNumbersScroll();
 }
 
@@ -1376,6 +1408,7 @@ function showEmptyPreview() {
         </div>
     `;
     hasInitialPreviewRendered = false;
+    lastRenderedMarkdown = '';
 }
 
 // 缩放控制
@@ -1714,6 +1747,11 @@ async function createExactExportNode() {
             // 为导出节点重新渲染卡片
             await cardRenderer.renderCards(cloneContent);
 
+            // 卡片重渲染后会重置其中代码块，需重新执行 Prism 代码高亮
+            if (typeof Prism !== 'undefined') {
+                Prism.highlightAllUnder(cloneContent);
+            }
+
             // 再等待一帧确保DOM更新完成
             await new Promise(resolve => requestAnimationFrame(resolve));
         }
@@ -1729,6 +1767,109 @@ function removeExportNode(node) {
     if (!node) return;
     echartsRenderer.destroyAll(node);
     node.remove();
+}
+
+const SIGNED_URL_PARAM_NAMES = new Set([
+    'signature',
+    'x-amz-signature',
+    'x-amz-credential',
+    'x-amz-security-token',
+    'awsaccesskeyid',
+    'ossaccesskeyid',
+    'x-oss-signature',
+    'x-oss-security-token',
+    'x-oss-credential',
+    'x-goog-signature',
+    'x-goog-credential',
+    'googleaccessid',
+    'q-signature',
+    'q-sign-algorithm',
+    'token',
+    'access_token',
+    'auth_key',
+    'expires',
+    'sig',
+    'sign',
+    'policy',
+    'key-pair-id'
+]);
+
+function isSignedOrTokenizedUrl(url) {
+    if (!url) return false;
+    if (url.username || url.password) return true;
+    for (const key of url.searchParams.keys()) {
+        const lower = key.toLowerCase();
+        if (
+            SIGNED_URL_PARAM_NAMES.has(lower)
+            || /(?:^|[-_])(signature|token|auth[_-]?key|access[_-]?key|credential|secret)(?:$|[-_])/.test(lower)
+        ) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function isPrivateIPv4(ip) {
+    const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(ip);
+    if (!match) return false;
+    const [a, b, c, d] = match.slice(1).map(Number);
+    if ([a, b, c, d].some(n => n > 255)) return true;
+    return a === 0
+        || a === 10
+        || a === 127
+        || (a === 100 && b >= 64 && b <= 127)
+        || (a === 169 && b === 254)
+        || (a === 172 && b >= 16 && b <= 31)
+        || (a === 192 && b === 168)
+        || (a === 198 && (b === 18 || b === 19))
+        || a >= 224;
+}
+
+function isPrivateOrLocalHost(hostname) {
+    if (!hostname) return true;
+    const host = String(hostname).toLowerCase().replace(/^\[|\]$/g, '').replace(/\.$/, '');
+    if (!host) return true;
+
+    if (host.includes(':')) {
+        if (host === '::1' || host === '::' || /^0(?::0){1,7}$/.test(host) || /^0(?::0){6}:1$/.test(host)) {
+            return true;
+        }
+        if (/^f[cd][0-9a-f]{0,2}:/i.test(host) || /^fe[89ab][0-9a-f]?:/i.test(host)) {
+            return true;
+        }
+        const mappedDotted = /^::ffff:(\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})$/i.exec(host);
+        if (mappedDotted) return isPrivateIPv4(mappedDotted[1]);
+        const mappedHex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/i.exec(host);
+        if (mappedHex) {
+            const hi = parseInt(mappedHex[1], 16);
+            const lo = parseInt(mappedHex[2], 16);
+            return isPrivateIPv4(`${(hi >> 8) & 255}.${hi & 255}.${(lo >> 8) & 255}.${lo & 255}`);
+        }
+        return false;
+    }
+
+    if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) {
+        return isPrivateIPv4(host);
+    }
+
+    return host === 'localhost'
+        || !host.includes('.')
+        || host.endsWith('.localhost')
+        || host.endsWith('.local')
+        || host.endsWith('.internal')
+        || host.endsWith('.lan')
+        || host.endsWith('.localdomain')
+        || host.endsWith('.home.arpa');
+}
+
+function shouldProxyImageUrl(url) {
+    if (!url) return false;
+    if (url.origin === window.location.origin) return false;
+    if (url.protocol !== 'http:' && url.protocol !== 'https:') return false;
+    if (url.hostname.toLowerCase() === 'images.weserv.nl') return false;
+    if (isPrivateOrLocalHost(url.hostname)) return false;
+    if (isSignedOrTokenizedUrl(url)) return false;
+    return true;
 }
 
 /**
@@ -1759,7 +1900,7 @@ async function prepareImagesForExport(root) {
             };
             img.addEventListener('load', onLoad, { once: true });
             img.addEventListener('error', onError, { once: true });
-            // 触发重新加载（给 src 加一个无副作用查询串）。
+            // 触发重新加载（给普通外链加一个无副作用查询串；签名/带凭证 URL 保持原样）。
             // 对 data: 协议不处理；对 blob: 协议尝试转成 dataURL（html2canvas 不抓取跨上下文 blob）
             try {
                 if (img.src.startsWith('data:')) {
@@ -1781,7 +1922,9 @@ async function prepareImagesForExport(root) {
                     xhr.send();
                 } else {
                     const url = new URL(img.src, window.location.href);
-                    url.searchParams.set('madopic_cache_bust', Date.now().toString());
+                    if (!isSignedOrTokenizedUrl(url)) {
+                        url.searchParams.set('madopic_cache_bust', Date.now().toString());
+                    }
                     img.src = url.href;
                 }
             } catch (_) {
@@ -1796,16 +1939,15 @@ async function prepareImagesForExport(root) {
 
 /**
  * 若图片加载失败，尝试通过公共图片代理服务加载，提升导出命中率。
- * 代理：images.weserv.nl（仅用于 http/https 且跨源情况）。
+ * 代理：images.weserv.nl（仅用于公网、非签名、非凭证的跨源 http/https 图片）。
  */
 function tryProxyImage(img) {
     return new Promise((resolve) => {
         try {
             if (img.dataset.madopicProxied === '1') return resolve();
             const original = new URL(img.src, window.location.href);
-            // 同源或 data/blob 不代理
-            if (original.origin === window.location.origin) return resolve();
-            if (original.protocol !== 'http:' && original.protocol !== 'https:') return resolve();
+            // 同源、非 http/https、内网/本地地址、以及带凭证或签名参数的 URL 不得转发给第三方代理
+            if (!shouldProxyImageUrl(original)) return resolve();
 
             // 构造代理 URL（去掉协议）
             const hostless = original.href.replace(/^https?:\/\//i, '');
@@ -2147,7 +2289,8 @@ async function exportToHTML() {
         // 并行拉取需要内联的样式
         const cssFetchPromise = Promise.all([
             fetchCssBySelector('link[href*="style.css"]'),
-            fetchCssBySelector('link[rel="stylesheet"][href*="katex"]')
+            fetchCssBySelector('link[rel="stylesheet"][href*="katex"]'),
+            fetchCssBySelector('link[rel="stylesheet"][href*="prism"]')
         ]);
 
         // 克隆并渲染离屏节点
@@ -2157,10 +2300,10 @@ async function exportToHTML() {
         await replaceEChartsWithImages(exportNode);
 
         // 收集样式（尽量内联，失败时保留外链兜底）
-        const [localCss, katexCss] = await cssFetchPromise;
+        const [localCss, katexCss, prismCss] = await cssFetchPromise;
 
         // 组装完整 HTML
-        const html = buildStandaloneHTML(exportNode, { localCss, katexCss });
+        const html = buildStandaloneHTML(exportNode, { localCss, katexCss, prismCss });
 
         // 触发下载
         const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
@@ -2262,23 +2405,23 @@ async function replaceEChartsWithImages(root) {
     }
 }
 
+function escapeStyleContent(css) {
+    return String(css || '').replace(/<\/(style)/gi, '<\\/$1');
+}
+
 // 构建可独立打开的 HTML 文本
 function buildStandaloneHTML(exportNode, parts) {
-    const { localCss, katexCss } = parts || {};
+    const { localCss, katexCss, prismCss } = parts || {};
     const title = document.title || 'Madopic Export';
 
-    // 处理样式注入策略：优先内联，失败时保留外链
+    // 处理样式注入策略：优先内联（转义 </style> 防止提前闭合），失败时保留外链
     const cssBlocks = [];
-    if (localCss && localCss.inline) {
-        cssBlocks.push(`<style>\n${localCss.inline}\n</style>`);
-    } else if (localCss && localCss.href) {
-        cssBlocks.push(`<link rel="stylesheet" href="${escapeHtml(localCss.href)}">`);
-    }
-
-    if (katexCss && katexCss.inline) {
-        cssBlocks.push(`<style>\n${katexCss.inline}\n</style>`);
-    } else if (katexCss && katexCss.href) {
-        cssBlocks.push(`<link rel="stylesheet" href="${escapeHtml(katexCss.href)}">`);
+    for (const part of [localCss, katexCss, prismCss]) {
+        if (part && part.inline) {
+            cssBlocks.push(`<style>\n${escapeStyleContent(part.inline)}\n</style>`);
+        } else if (part && part.href) {
+            cssBlocks.push(`<link rel="stylesheet" href="${escapeHtml(part.href)}">`);
+        }
     }
 
     // 为导出页添加极简 reset，并强制覆盖离屏/滚动样式，确保可见与可滚动
@@ -2399,7 +2542,7 @@ async function renderWithFallbackScales(node, targetWidth, targetHeight, scales)
 
                     // 特殊处理Mermaid图表SVG
                     try {
-                        const mermaidSvgs = clonedDoc.querySelectorAll('.mermaid svg');
+                        const mermaidSvgs = clonedDoc.querySelectorAll('.mermaid-diagram svg, .mermaid svg');
                         mermaidSvgs.forEach(svg => {
                             // 确保SVG有明确的尺寸和样式
                             if (!svg.getAttribute('width') && svg.getBoundingClientRect) {
@@ -2547,7 +2690,7 @@ function setupKeyboardShortcuts() {
             return;
         }
         if (e.ctrlKey || e.metaKey) {
-            switch (e.key) {
+            switch (typeof e.key === 'string' ? e.key.toLowerCase() : '') {
                 case 'b':
                     e.preventDefault();
                     handleToolbarAction('bold');
@@ -3172,8 +3315,10 @@ function trimTransparentEdges(sourceCanvas) {
 // ===== 撤销/重做快捷键 =====
 document.addEventListener('keydown', (e) => {
     if (activeSettingsPanel || (e.target !== markdownInput && e.target?.matches('input, textarea, [contenteditable="true"]'))) return;
-    // Ctrl+Z 撤销
-    if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey) {
+    if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+    const key = typeof e.key === 'string' ? e.key.toLowerCase() : '';
+    // Ctrl/Cmd+Z 撤销
+    if (key === 'z' && !e.shiftKey) {
         e.preventDefault();
         // 先记录尚未进入 500ms 防抖历史的输入，保证立即撤销也能重做。
         undoRedoManager.push(markdownInput.value);
@@ -3182,17 +3327,19 @@ document.addEventListener('keydown', (e) => {
             undoRedoManager.isUndoRedo = true;
             markdownInput.value = state;
             undoRedoManager.isUndoRedo = false;
+            updateLineNumbers();
             updatePreview();
         }
     }
-    // Ctrl+Y 或 Ctrl+Shift+Z 重做
-    if ((e.ctrlKey || e.metaKey) && (e.key === 'y' || (e.key === 'z' && e.shiftKey))) {
+    // Ctrl/Cmd+Y 或 Ctrl/Cmd+Shift+Z 重做（Shift+Z 时浏览器上报大写 "Z"）
+    if (key === 'y' || (key === 'z' && e.shiftKey)) {
         e.preventDefault();
         const state = undoRedoManager.redo();
         if (state !== null && markdownInput) {
             undoRedoManager.isUndoRedo = true;
             markdownInput.value = state;
             undoRedoManager.isUndoRedo = false;
+            updateLineNumbers();
             updatePreview();
         }
     }

@@ -3,7 +3,6 @@
     /* 主色调 - 纯色无渐变 */
     --primary-color: #5B5BD6;
     --primary-hover: #4A4AC4;
-    --primary-light: #EDEDFC;
 
     /* 文字颜色 */
     --text-primary: #0F0F0F;
@@ -28,6 +27,7 @@
     /* 阴影 - 极简轻微阴影 */
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04);
     --shadow-md: 0 2px 4px rgba(0, 0, 0, 0.06);
+    --shadow-lg: 0 10px 25px rgba(0, 0, 0, 0.1);
 
     /* 圆角 */
     --radius-sm: 4px;
@@ -56,7 +56,7 @@ body {
 
 /* 主应用容器 */
 .app {
-    height: 100vh;
+    height: 100dvh;
     display: flex;
     flex-direction: column;
 }
@@ -169,12 +169,12 @@ body {
 }
 
 .btn-primary {
-    background: #BAA377;
+    background: #826939;
     color: white;
 }
 
 .btn-primary:hover {
-    background: #A68F5F;
+    background: #6E582F;
 }
 
 .btn-secondary {
@@ -284,6 +284,7 @@ body {
     display: flex;
     flex: 1;
     min-height: 0;
+    overflow: hidden;
     background: var(--background-primary);
 }
 
@@ -291,6 +292,8 @@ body {
     user-select: none;
     pointer-events: none;
     width: 44px;
+    height: 100%;
+    flex-shrink: 0;
     padding: 16px 8px 16px 12px;
     margin: 0;
     background: var(--background-secondary);
@@ -637,7 +640,7 @@ body {
     z-index: 1000;
     max-width: 480px;
     width: 90vw;
-    max-height: 80vh;
+    max-height: 80dvh;
     overflow-y: auto;
     opacity: 0;
     pointer-events: none;
@@ -726,12 +729,6 @@ body {
     font-weight: 500;
     min-width: 50px;
     text-align: right;
-}
-
-.background-options {
-    display: flex;
-    flex-direction: column;
-    gap: 20px;
 }
 
 .option-group {
@@ -863,41 +860,6 @@ select {
 .overlay.active {
     opacity: 1;
     pointer-events: all;
-}
-
-/* 响应式设计 */
-@media (max-width: 768px) {
-    .main-content {
-        flex-direction: column;
-    }
-
-    .editor-panel,
-    .preview-panel {
-        height: 50vh;
-    }
-
-    .toolbar {
-        padding: 8px 16px;
-    }
-
-    .toolbar-left h1 {
-        font-size: 18px;
-    }
-
-    .subtitle {
-        display: none;
-    }
-
-    .markdown-poster {
-        width: calc(100vw - 40px);
-        max-width: 640px;
-        margin: 10px;
-        padding: 18px;
-    }
-
-    .poster-content {
-        padding: 24px;
-    }
 }
 
 /* 滚动条样式 */
@@ -1085,23 +1047,6 @@ select {
 
 
 
-/* 卡片标题样式 */
-.madopic-card .card-title {
-    font-size: 18px;
-    font-weight: 700;
-    color: var(--text-primary);
-    margin-bottom: 16px;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-shrink: 0;
-}
-
-.madopic-card .card-title::before {
-    content: '🎯';
-    font-size: 18px;
-}
-
 /* 卡片内容样式 */
 .madopic-card .card-content {
     color: var(--text-light);
@@ -1211,22 +1156,6 @@ select {
 }
 
 
-
-.madopic-card.card-info .card-title::before {
-    content: 'ℹ️';
-}
-
-.madopic-card.card-success .card-title::before {
-    content: '✅';
-}
-
-.madopic-card.card-warning .card-title::before {
-    content: '⚠️';
-}
-
-.madopic-card.card-error .card-title::before {
-    content: '❌';
-}
 
 /* ===== 汉堡菜单按钮（默认隐藏） ===== */
 .hamburger-btn {
@@ -1340,22 +1269,48 @@ select {
         align-self: center;
     }
 
-    /* 主内容区域垂直排列 */
+    /* 主内容区域垂直排列，避免两个 50vh 面板加 56px 顶栏超出视口被裁切 */
     .main-content {
         flex-direction: column;
+        overflow-y: auto;
     }
 
     .editor-panel,
     .preview-panel {
-        flex: none;
-        height: 50vh;
-        min-height: 300px;
+        flex: 1 1 0;
+        height: auto;
+        min-height: 220px;
         border-right: none;
         border-bottom: 1px solid var(--border-color);
     }
 
     .preview-panel {
         border-bottom: none;
+    }
+}
+
+@media (max-width: 768px) {
+    .toolbar {
+        padding: 8px 16px;
+    }
+
+    .toolbar-left h1 {
+        font-size: 16px;
+    }
+
+    .preview-container {
+        padding: 12px;
+    }
+
+    .markdown-poster {
+        width: calc(100vw - 40px);
+        max-width: 640px;
+        margin: 10px;
+        padding: 18px;
+    }
+
+    .poster-content {
+        padding: 24px;
     }
 }
 
@@ -1369,7 +1324,11 @@ select {
     }
 
     .panel-header {
-        padding: 12px 16px;
+        padding: 10px 12px;
+        height: auto;
+        min-height: 44px;
+        flex-wrap: wrap;
+        gap: 8px;
     }
 
     /* 编辑器工具按钮响应式 */
@@ -1386,4 +1345,15 @@ select {
 :where(button, a, input, select, textarea, [tabindex]):focus-visible {
     outline: 2px solid var(--primary-color);
     outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+        scroll-behavior: auto !important;
+    }
 }
