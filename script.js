@@ -2427,7 +2427,7 @@ function buildStandaloneHTML(exportNode, parts) {
     // 为导出页添加极简 reset，并强制覆盖离屏/滚动样式，确保可见与可滚动
     cssBlocks.push(`<style>\nhtml,body{margin:0;padding:0;background:#f3f4f6;}\nbody{overflow-y:auto !important;overflow-x:hidden;}\n#madopic-export-poster{position:relative !important;top:auto !important;left:auto !important;margin:40px auto !important;display:block !important;transform:none !important;height:auto !important;min-height:0 !important;overflow:visible !important;}\n#madopic-export-poster .poster-content{max-height:none !important;overflow:visible !important;}\n</style>`);
 
-    const head = `<!DOCTYPE html>\n<html lang="zh-CN">\n<head>\n<meta charset="UTF-8">\n<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; base-uri 'none'; form-action 'none'">\n<meta name="referrer" content="no-referrer">\n<meta name="viewport" content="width=device-width, initial-scale=1.0">\n<title>${escapeHtml(title)}</title>\n${cssBlocks.join('\n')}\n</head>`;
+    const head = `<!DOCTYPE html>\n<html lang="zh-CN">\n<head>\n<meta charset="UTF-8">\n<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline' https:; img-src data: blob: https:; font-src data: https:; base-uri 'none'; form-action 'none'">\n<meta name="referrer" content="no-referrer">\n<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">\n<meta name="theme-color" content="#f3f4f6">\n<title>${escapeHtml(title)}</title>\n${cssBlocks.join('\n')}\n</head>`;
 
     // 克隆节点，清理离屏相关 inline 样式
     const node = exportNode.cloneNode(true);
@@ -2592,16 +2592,17 @@ function showNotification(message, type = 'info') {
     // 添加样式
     Object.assign(notification.style, {
         position: 'fixed',
-        top: '80px',
-        right: '20px',
+        top: 'calc(80px + env(safe-area-inset-top, 0px))',
+        right: 'calc(20px + env(safe-area-inset-right, 0px))',
         background: getNotificationColor(type),
         color: 'white',
         padding: '12px 20px',
         borderRadius: '8px',
         boxShadow: '0 4px 12px rgba(0, 0, 0, 0.2)',
         zIndex: '10000',
-        transform: 'translateX(100%)',
-        transition: 'transform 0.3s ease',
+        opacity: '0',
+        transform: 'translateX(calc(100% + 24px))',
+        transition: 'transform 0.3s ease, opacity 0.3s ease',
         fontSize: '14px',
         fontWeight: '500'
     });
@@ -2616,11 +2617,11 @@ function showNotification(message, type = 'info') {
             notification.style.top = `${Math.round(computedTop)}px`;
         } else {
             // 略微下移默认位置，避免遮挡顶部工具栏
-            notification.style.top = '120px';
+            notification.style.top = 'calc(120px + env(safe-area-inset-top, 0px))';
         }
     } catch (e) {
         // 发生异常时退回到略低的默认位置
-        notification.style.top = '120px';
+        notification.style.top = 'calc(120px + env(safe-area-inset-top, 0px))';
     }
 
     content.style.cssText = `
@@ -2633,12 +2634,14 @@ function showNotification(message, type = 'info') {
 
     // 动画显示
     setTimeout(() => {
+        notification.style.opacity = '1';
         notification.style.transform = 'translateX(0)';
     }, 100);
 
     // 自动隐藏
     setTimeout(() => {
-        notification.style.transform = 'translateX(100%)';
+        notification.style.opacity = '0';
+        notification.style.transform = 'translateX(calc(100% + 24px))';
         setTimeout(() => {
             if (notification.parentNode) {
                 document.body.removeChild(notification);
