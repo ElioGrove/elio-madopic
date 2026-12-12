@@ -40,13 +40,13 @@ assert.match(
 );
 assert.match(
   index,
-  /<script defer src="script\.js\?v=20261023-1"><\/script>/,
+  /<script defer src="script\.js\?v=20261212-1"><\/script>/,
   'the application script cache key must be updated with this release',
 );
 
 assert.match(
   index,
-  /<link rel="stylesheet" href="style\.css\?v=20261006-1">/,
+  /<link rel="stylesheet" href="style\.css\?v=20261212-1">/,
   'the stylesheet cache key must be updated with this release',
 );
 

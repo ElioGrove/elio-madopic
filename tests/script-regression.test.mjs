@@ -128,6 +128,23 @@ vm.runInContext(source, context, { filename: 'script.js' });
 const run = (code) => vm.runInContext(code, context);
 const originalUpdatePreview = run('updatePreview');
 const originalUpdateLineNumbers = run('updateLineNumbers');
+{
+  const input = run('markdownInput');
+  const originalListener = input.addEventListener;
+  const originalHandler = run('handleImageFile');
+  let drop;
+  const inserted = [];
+  input.addEventListener = (type, fn) => { if (type === 'drop') drop = fn; };
+  context.handleImageFile = async file => { inserted.push(file.name); };
+  run('setupDragDropImage()');
+  const files = [{ type: 'image/png', name: 'a' }, { type: 'text/plain' }, { type: 'image/jpeg', name: 'b' }];
+  const work = drop({ preventDefault() {}, stopPropagation() {}, dataTransfer: { files } });
+  files.length = 0;
+  await work;
+  assert.deepEqual(inserted, ['a', 'b'], 'drop must snapshot files before awaiting the first image');
+  input.addEventListener = originalListener;
+  context.handleImageFile = originalHandler;
+}
 
 assert.equal(
   run('backgroundPresets.gradient1'),

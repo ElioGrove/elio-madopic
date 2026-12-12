@@ -3376,8 +3376,8 @@ function setupDragDropImage() {
         e.stopPropagation();
         markdownInput.classList.remove('drag-over');
 
-        const files = e.dataTransfer?.files;
-        if (!files) return;
+        // Snapshot the drag data before the first asynchronous file read.
+        const files = Array.from(e.dataTransfer?.files || []);
         for (const file of files) {
             if (file.type.startsWith('image/')) {
                 await handleImageFile(file);
