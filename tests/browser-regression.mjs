@@ -23,7 +23,7 @@ export async function runAuditRegression(page) {
     await updatePreview();
     return {previewMath, exportMath, awaitable, alt: posterContent.querySelector('img')?.alt, filename, version: DOMPurify.version};
   });
-  assert.equal(content.version, '3.4.17');
+  assert.equal(content.version, '3.5.1');
   assert.equal(content.previewMath, 2, 'card formulas must render in the preview');
   assert.equal(content.exportMath, 2, 'card formulas must survive export re-rendering');
   assert.equal(content.awaitable, true, 'multi-file drops must be able to await image insertion');
