@@ -211,6 +211,7 @@ const AUTOSAVE_KEY = 'madopic_draft';
 const AUTOSAVE_SETTINGS_KEY = 'madopic_settings';
 
 function autoSave(content) {
+    if (!draftRestored) return;
     try {
         localStorage.setItem(AUTOSAVE_KEY, content);
         localStorage.setItem(AUTOSAVE_SETTINGS_KEY, JSON.stringify({
@@ -270,6 +271,8 @@ function protectMarkdownSegments(markdown) {
     protectedText = protect(protectedText, /!?\[[^\]]*\]\([^\n)]*\)/g);
     protectedText = protect(protectedText, /\$\$[\s\S]*?\$\$/g);
     protectedText = protect(protectedText, /\$(?!\$)(?:\\.|[^$\n])+\$/g);
+    protectedText = protect(protectedText, /\\\[[\s\S]*?\\\]/g);
+    protectedText = protect(protectedText, /\\\([\s\S]*?\\\)/g);
 
     return {
         text: protectedText,
@@ -761,12 +764,27 @@ class CardRenderer {
 
     // 预处理Markdown中的卡片语法
     preprocessCards(markdown) {
+        // 先保护围栏代码块和行内代码，避免示例中的 :::card 在代码块内被转换
+        const codeSegments = [];
+        const protectCode = (text, pattern) => text.replace(pattern, (match) => {
+            const token = `\uE000MADOPIC_CARD_CODE_${codeSegments.length}\uE001`;
+            codeSegments.push(match);
+            return token;
+        });
+        const restoreCode = (text) => text.replace(/\uE000MADOPIC_CARD_CODE_(\d+)\uE001/g, (_, index) => codeSegments[Number(index)] || '');
+
+        let protectedMarkdown = protectCode(markdown, /```[\s\S]*?```|~~~[\s\S]*?~~~/g);
+        protectedMarkdown = protectCode(protectedMarkdown, /`[^`\n]*`/g);
+
         // 处理 :::card 语法，支持不同类型的卡片
-        return markdown.replace(/:::card(?:\s+(info|success|warning|error))?\s*\n([\s\S]*?)\n:::/g, (match, type, content) => {
+        const processed = protectedMarkdown.replace(/:::card(?:\s+(info|success|warning|error))?\s*\n([\s\S]*?)\n:::/g, (match, type, content) => {
             const cardType = type || 'default';
             const cardId = 'card-' + Math.random().toString(36).substr(2, 9);
-            return `\n\n<div class="card-container" data-card-id="${cardId}" data-card-type="${cardType}" data-card-content="${encodeURIComponent(content.trim())}"></div>\n\n`;
+            const restoredContent = restoreCode(content.trim());
+            return `\n\n<div class="card-container" data-card-id="${cardId}" data-card-type="${cardType}" data-card-content="${encodeURIComponent(restoredContent)}"></div>\n\n`;
         });
+
+        return restoreCode(processed);
     }
 
     // 渲染页面中的所有卡片
@@ -796,12 +814,17 @@ class CardRenderer {
 
             // 解析卡片内容的Markdown
             let htmlContent = '';
-            try {
-                htmlContent = marked.parse(replaceImageDataForPreview(content));
-                htmlContent = sanitizeHTML(htmlContent);
-            } catch (err) {
-                console.error('卡片内容Markdown解析失败: ', err);
-                htmlContent = '<p>卡片内容解析失败</p>';
+            if (typeof marked === 'undefined' || typeof marked.parse !== 'function') {
+                console.error('卡片内容Markdown解析失败: Marked 未加载');
+                htmlContent = '<p>Markdown 解析器未加载，无法渲染卡片内容</p>';
+            } else {
+                try {
+                    htmlContent = marked.parse(replaceImageDataForPreview(content));
+                    htmlContent = sanitizeHTML(htmlContent);
+                } catch (err) {
+                    console.error('卡片内容Markdown解析失败: ', err);
+                    htmlContent = '<p>卡片内容解析失败</p>';
+                }
             }
 
             // 创建卡片HTML结构
@@ -985,10 +1008,14 @@ if (document.readyState === 'loading') {
 // 初始化应用
 function initializeApp() {
     // 配置 marked 选项（HTML 清理由 DOMPurify 负责，代码高亮由 Prism.js 负责）
-    marked.setOptions({
-        breaks: true,
-        gfm: true
-    });
+    if (typeof marked !== 'undefined' && typeof marked.setOptions === 'function') {
+        marked.setOptions({
+            breaks: true,
+            gfm: true
+        });
+    } else {
+        console.warn('Marked 未加载，Markdown 预览功能暂不可用');
+    }
 
     // 设置初始背景
     applyBackground(backgroundPresets[currentBackground]);
@@ -1305,15 +1332,23 @@ async function renderPreview(markdownText) {
     processedMarkdown = replaceImageDataForPreview(processedMarkdown);
 
     let htmlContent = '';
-    try {
-        htmlContent = marked.parse(processedMarkdown);
-        // 安全性：清理潜在的 XSS 攻击代码
-        htmlContent = sanitizeHTML(htmlContent);
-    } catch (err) {
-        console.error('Markdown 渲染失败: ', err);
-        htmlContent = '<p style="color:#ef4444">渲染失败，请检查 Markdown 内容。</p>';
+    if (typeof marked === 'undefined' || typeof marked.parse !== 'function') {
+        console.error('Markdown 解析器 (Marked) 未加载');
+        htmlContent = '<p style="color:#ef4444">Markdown 解析器未加载，请检查网络连接后刷新页面重试。</p>';
         if (typeof showNotification === 'function') {
-            showNotification('Markdown 渲染失败，请检查内容格式', 'error');
+            showNotification('Markdown 解析器未加载，请检查网络连接后刷新页面', 'error');
+        }
+    } else {
+        try {
+            htmlContent = marked.parse(processedMarkdown);
+            // 安全性：清理潜在的 XSS 攻击代码
+            htmlContent = sanitizeHTML(htmlContent);
+        } catch (err) {
+            console.error('Markdown 渲染失败: ', err);
+            htmlContent = '<p style="color:#ef4444">渲染失败，请检查 Markdown 内容。</p>';
+            if (typeof showNotification === 'function') {
+                showNotification('Markdown 渲染失败，请检查内容格式', 'error');
+            }
         }
     }
     posterContent.innerHTML = htmlContent;
@@ -1459,7 +1494,22 @@ function openSettingsPanel(panel, triggerId) {
     panel.querySelector('button, input, select, [tabindex="0"]')?.focus();
 }
 
+function syncBackgroundPanelUI() {
+    const colorStartEl = document.getElementById('colorStart');
+    const colorEndEl = document.getElementById('colorEnd');
+    const gradientDirectionEl = document.getElementById('gradientDirection');
+    if (colorStartEl) colorStartEl.value = customBackground.colorStart;
+    if (colorEndEl) colorEndEl.value = customBackground.colorEnd;
+    if (gradientDirectionEl) gradientDirectionEl.value = customBackground.direction;
+    document.querySelectorAll('.bg-preset').forEach(preset => {
+        const selected = preset.getAttribute('data-bg') === currentBackground;
+        preset.classList.toggle('active', selected);
+        preset.setAttribute('aria-pressed', String(selected));
+    });
+}
+
 function openBackgroundPanel() {
+    syncBackgroundPanelUI();
     openSettingsPanel(backgroundPanel, 'backgroundBtn');
 }
 
@@ -1480,14 +1530,7 @@ function closeLayoutPanel() {
 function closeAllPanels(commit = false) {
     if (activeSettingsPanel === backgroundPanel) {
         if (commit !== true) currentBackground = settingsPanelInitialBackground;
-        document.getElementById('colorStart').value = customBackground.colorStart;
-        document.getElementById('colorEnd').value = customBackground.colorEnd;
-        document.getElementById('gradientDirection').value = customBackground.direction;
-        document.querySelectorAll('.bg-preset').forEach(preset => {
-            const selected = preset.getAttribute('data-bg') === currentBackground;
-            preset.classList.toggle('active', selected);
-            preset.setAttribute('aria-pressed', String(selected));
-        });
+        syncBackgroundPanelUI();
     } else if (activeSettingsPanel === layoutPanel) {
         // 滑块只预览，取消时恢复已提交的布局；应用按钮已先更新 current*。
         applyFontSize(currentFontSize);
@@ -1880,11 +1923,39 @@ async function prepareImagesForExport(root) {
     const images = Array.from(root.querySelectorAll('img'));
     const loadPromises = images.map((img) => new Promise((resolve) => {
         try {
+            const originalSrc = img.src || img.getAttribute('src') || '';
+            if (!originalSrc) return resolve();
+
+            const isDataUrl = originalSrc.startsWith('data:');
+            const isBlobUrl = originalSrc.startsWith('blob:');
+            let parsedUrl = null;
+            if (!isDataUrl && !isBlobUrl) {
+                try {
+                    parsedUrl = new URL(originalSrc, window.location.href);
+                } catch (_) {
+                    return resolve();
+                }
+            }
+            const isSameOrigin = parsedUrl !== null && parsedUrl.origin === window.location.origin;
+
             // 仅导出阶段设置跨域与防盗链（避免影响预览）
             img.setAttribute('crossorigin', 'anonymous');
             img.setAttribute('referrerpolicy', 'no-referrer');
-            // 若已完成加载则直接 resolve
-            if (img.complete && img.naturalWidth > 0) return resolve();
+
+            // 仅对 data: 与同源图片走已完成快路径；跨源与 blob: 图片必须重新协商 CORS 或转为 dataURL
+            if ((isDataUrl || isSameOrigin) && img.complete && img.naturalWidth > 0) {
+                return resolve();
+            }
+
+            const isCrossOriginHttp = parsedUrl !== null
+                && !isSameOrigin
+                && (parsedUrl.protocol === 'http:' || parsedUrl.protocol === 'https:');
+
+            // 对已加载的签名/带凭证跨源图，先移除 src 再重设，在不改动查询参数的前提下触发匿名 CORS 请求
+            if (isCrossOriginHttp && isSignedOrTokenizedUrl(parsedUrl) && img.complete) {
+                img.removeAttribute('src');
+            }
+
             // 监听加载/失败
             const timer = setTimeout(() => { clean(); resolve(); }, 3000);
             const clean = () => {
@@ -1900,35 +1971,46 @@ async function prepareImagesForExport(root) {
             };
             img.addEventListener('load', onLoad, { once: true });
             img.addEventListener('error', onError, { once: true });
-            // 触发重新加载（给普通外链加一个无副作用查询串；签名/带凭证 URL 保持原样）。
-            // 对 data: 协议不处理；对 blob: 协议尝试转成 dataURL（html2canvas 不抓取跨上下文 blob）
+            // 触发重新加载（给普通跨源外链加一个无副作用查询串；签名/带凭证 URL 保持原样）。
+            // 对 data: / 同源未完成图片仅等待；对 blob: 协议尝试转成 dataURL（html2canvas 不抓取跨上下文 blob）
             try {
-                if (img.src.startsWith('data:')) {
-                    // 已是 dataURL，无需处理
-                } else if (img.src.startsWith('blob:')) {
+                if (isDataUrl || isSameOrigin) {
+                    // 等待正在进行的加载完成即可
+                } else if (isBlobUrl) {
                     // 尝试将 blob 读取为 dataURL
                     const xhr = new XMLHttpRequest();
-                    xhr.open('GET', img.src, true);
+                    xhr.open('GET', originalSrc, true);
                     xhr.responseType = 'blob';
                     xhr.onload = () => {
                         try {
+                            if ((xhr.status && xhr.status >= 400) || !xhr.response) {
+                                clean();
+                                resolve();
+                                return;
+                            }
                             const reader = new FileReader();
                             reader.onload = () => { img.src = reader.result; };
-                            reader.onerror = () => { };
+                            reader.onerror = () => { clean(); resolve(); };
                             reader.readAsDataURL(xhr.response);
-                        } catch (_) { }
+                        } catch (_) {
+                            clean();
+                            resolve();
+                        }
                     };
-                    xhr.onerror = () => { };
+                    xhr.onerror = () => { clean(); resolve(); };
                     xhr.send();
-                } else {
-                    const url = new URL(img.src, window.location.href);
-                    if (!isSignedOrTokenizedUrl(url)) {
-                        url.searchParams.set('madopic_cache_bust', Date.now().toString());
+                } else if (isCrossOriginHttp) {
+                    if (!isSignedOrTokenizedUrl(parsedUrl)) {
+                        parsedUrl.searchParams.set('madopic_cache_bust', Date.now().toString());
                     }
-                    img.src = url.href;
+                    img.src = parsedUrl.href;
+                } else {
+                    clean();
+                    resolve();
                 }
             } catch (_) {
-                // 若 URL 构造失败则忽略
+                clean();
+                resolve();
             }
         } catch (_) {
             resolve();
@@ -1948,6 +2030,7 @@ function tryProxyImage(img) {
             const original = new URL(img.src, window.location.href);
             // 同源、非 http/https、内网/本地地址、以及带凭证或签名参数的 URL 不得转发给第三方代理
             if (!shouldProxyImageUrl(original)) return resolve();
+            original.searchParams.delete('madopic_cache_bust');
 
             // 构造代理 URL（去掉协议）
             const hostless = original.href.replace(/^https?:\/\//i, '');
@@ -2736,7 +2819,7 @@ document.addEventListener('visibilitychange', function () {
     if (document.hidden) {
         // 输入预览有 250ms 防抖，离开页面前保存尚未渲染的编辑。
         if (draftRestored) autoSave(markdownInput.value);
-    } else {
+    } else if (draftRestored) {
         // 页面可见时恢复操作
         updatePreview();
     }
@@ -3499,13 +3582,11 @@ function restoreDraft() {
                     && ['135deg', '45deg', '0deg', '90deg', '180deg', '270deg'].includes(saved.direction)) {
                     customBackground = { colorStart: saved.colorStart, colorEnd: saved.colorEnd, direction: saved.direction };
                 }
-                document.getElementById('colorStart').value = customBackground.colorStart;
-                document.getElementById('colorEnd').value = customBackground.colorEnd;
-                document.getElementById('gradientDirection').value = customBackground.direction;
                 applyBackground(`linear-gradient(${customBackground.direction}, ${customBackground.colorStart} 0%, ${customBackground.colorEnd} 100%)`);
             } else {
                 applyBackground(backgroundPresets[currentBackground]);
             }
+            syncBackgroundPanelUI();
         }
         if (Number.isFinite(settings.fontSize)) {
             currentFontSize = Math.min(22, Math.max(14, settings.fontSize));

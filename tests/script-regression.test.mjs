@@ -634,3 +634,162 @@ assert.ok(
   proxiedPublicImg.src.startsWith('https://images.weserv.nl/?url='),
   'tryProxyImage should proxy eligible cross-origin public URLs',
 );
+
+// ===== Regression: prepareImagesForExport handles already-loaded cross-origin & blob images =====
+const loadedPublicImg = createElement({
+  src: 'https://pic4.zhimg.com/v2-demo.jpg',
+  complete: true,
+  naturalWidth: 800,
+  addEventListener(event, fn) {
+    if (event === 'load') this._onLoad = fn;
+    if (event === 'error') this._onError = fn;
+  },
+});
+let signedSrcRemoved = false;
+const loadedSignedImg = createElement({
+  src: 'https://bucket.s3.amazonaws.com/private.png?X-Amz-Signature=deadbeef&Expires=300',
+  complete: true,
+  naturalWidth: 400,
+  removeAttribute(name) {
+    if (name === 'src') signedSrcRemoved = true;
+  },
+  addEventListener(event, fn) {
+    if (event === 'load') this._onLoad = fn;
+  },
+});
+const loadedSameOriginImg = createElement({
+  src: 'https://madopic.test/assets/logo.png',
+  complete: true,
+  naturalWidth: 120,
+});
+const loadedDataImg = createElement({
+  src: 'data:image/png;base64,AAAA',
+  complete: true,
+  naturalWidth: 10,
+});
+let blobConverted = false;
+const loadedBlobImg = createElement({
+  src: 'blob:https://madopic.test/1234',
+  complete: true,
+  naturalWidth: 100,
+  addEventListener(event, fn) {
+    if (event === 'load') this._onLoad = fn;
+  },
+});
+context.XMLHttpRequest = class {
+  open(method, url) { this.url = url; }
+  send() {
+    this.status = 200;
+    this.response = { fakeBlob: true };
+    this.onload?.();
+  }
+};
+context.FileReader = class {
+  readAsDataURL() {
+    blobConverted = true;
+    this.result = 'data:image/png;base64,CONVERTED';
+    this.onload?.();
+    loadedBlobImg._onLoad?.();
+  }
+};
+context.__testLoadedImgRoot = {
+  querySelectorAll() {
+    return [loadedPublicImg, loadedSignedImg, loadedSameOriginImg, loadedDataImg, loadedBlobImg];
+  },
+};
+const loadedPrepPromise = run('prepareImagesForExport(__testLoadedImgRoot)');
+assert.ok(loadedPublicImg.src.includes('madopic_cache_bust='), 'already-loaded cross-origin image must still reload with cache-bust in CORS mode');
+loadedPublicImg._onError?.();
+loadedPublicImg._onLoad?.();
+loadedSignedImg._onLoad?.();
+await loadedPrepPromise;
+assert.ok(loadedPublicImg.src.startsWith('https://images.weserv.nl/?url='), 'failed CORS reload on already-loaded cross-origin image must fall back to proxy');
+assert.ok(!loadedPublicImg.src.includes('madopic_cache_bust'), 'proxy fallback must strip synthetic cache-bust parameter');
+assert.equal(signedSrcRemoved, true, 'already-loaded signed cross-origin image must reset src attribute to renegotiate CORS');
+assert.equal(loadedSignedImg.src, 'https://bucket.s3.amazonaws.com/private.png?X-Amz-Signature=deadbeef&Expires=300', 'signed image URL must remain intact');
+assert.equal(loadedSameOriginImg.src, 'https://madopic.test/assets/logo.png', 'same-origin image should use fast path untouched');
+assert.equal(loadedDataImg.src, 'data:image/png;base64,AAAA', 'data: image should use fast path untouched');
+assert.equal(blobConverted, true, 'already-loaded blob: image must be converted to dataURL');
+assert.equal(loadedBlobImg.src, 'data:image/png;base64,CONVERTED', 'blob: image src must become converted dataURL');
+
+// ===== Regression: autoSave() must not clobber storage before draftRestored =====
+const savedMap = new Map([['madopic_draft', 'Saved user draft']]);
+const originalSetItem = context.localStorage.setItem;
+const originalGetItem = context.localStorage.getItem;
+context.localStorage.setItem = (k, v) => savedMap.set(k, v);
+context.localStorage.getItem = (k) => (savedMap.has(k) ? savedMap.get(k) : null);
+run(`
+  draftRestored = false;
+  autoSave('Default HTML content');
+`);
+assert.equal(savedMap.get('madopic_draft'), 'Saved user draft', 'autoSave must no-op before draftRestored is true');
+run(`
+  draftRestored = true;
+  autoSave('Updated user draft');
+`);
+assert.equal(savedMap.get('madopic_draft'), 'Updated user draft', 'autoSave must persist after draftRestored is true');
+context.localStorage.setItem = originalSetItem;
+context.localStorage.getItem = originalGetItem;
+
+// ===== Regression: unguarded marked failure must not abort bootstrap or rendering =====
+const savedMarked = context.marked;
+context.marked = undefined;
+assert.doesNotThrow(() => run('initializeApp()'), 'initializeApp must tolerate missing Marked CDN');
+await run('renderPreview("# Test")');
+assert.ok(run('posterContent.innerHTML').includes('Markdown 解析器未加载'), 'renderPreview must show error message when Marked is unavailable');
+const missingMarkedCard = createElement();
+context.__missingMarkedCard = missingMarkedCard;
+await run('cardRenderer.renderCard(__missingMarkedCard, "**bold**", "info")');
+assert.ok(missingMarkedCard.innerHTML.includes('Markdown 解析器未加载'), 'cardRenderer.renderCard must tolerate missing Marked');
+context.marked = savedMarked;
+
+// ===== Regression: restoreDraft() syncs .bg-preset active/aria-pressed state =====
+const presetStates = ['gradient1', 'gradient2', 'gradient3'].map((bg) => {
+  const classes = new Set(bg === 'gradient1' ? ['active'] : []);
+  const el = createElement({
+    classList: {
+      add(c) { classes.add(c); },
+      remove(c) { classes.delete(c); },
+      toggle(c, force) { if (force) classes.add(c); else classes.delete(c); },
+      contains(c) { return classes.has(c); },
+    },
+  });
+  el.setAttribute('data-bg', bg);
+  el.setAttribute('aria-pressed', bg === 'gradient1' ? 'true' : 'false');
+  return el;
+});
+const origDocQueryAll = documentStub.querySelectorAll;
+documentStub.querySelectorAll = (sel) => (sel === '.bg-preset' ? presetStates : origDocQueryAll.call(documentStub, sel));
+context.localStorage.getItem = (key) => (key === 'madopic_settings' ? JSON.stringify({ background: 'gradient3' }) : null);
+run('restoreDraft()');
+assert.equal(presetStates[0].classList.contains('active'), false, 'gradient1 must not remain active after restoring gradient3');
+assert.equal(presetStates[0].getAttribute('aria-pressed'), 'false', 'gradient1 aria-pressed must be false');
+assert.equal(presetStates[2].classList.contains('active'), true, 'gradient3 must be marked active after restoreDraft');
+assert.equal(presetStates[2].getAttribute('aria-pressed'), 'true', 'gradient3 aria-pressed must be true');
+context.localStorage.getItem = (key) => (key === 'madopic_settings'
+  ? JSON.stringify({ background: 'custom', customBackground: { colorStart: '#112233', colorEnd: '#445566', direction: '45deg' } })
+  : null);
+run('restoreDraft()');
+assert.ok(presetStates.every((el) => !el.classList.contains('active') && el.getAttribute('aria-pressed') === 'false'), 'custom background must deactivate all presets');
+documentStub.querySelectorAll = origDocQueryAll;
+context.localStorage.getItem = originalGetItem;
+
+// ===== Regression: math \(...\)/\[...\] protection & card fence protection =====
+assert.equal(
+  run('mathRenderer.preprocessMath("Inline \\\\( F = ma \\\\) and block \\\\[ α + β \\\\]")'),
+  'Inline \\( F = ma \\) and block \\[ α + β \\]',
+  '\\(...\\) and \\[...\\] math delimiters must be protected from shortcut rewriting',
+);
+const fencedCardMd = '```markdown\n:::card info\nexample\n:::\n```';
+assert.equal(
+  run(`cardRenderer.preprocessCards(${JSON.stringify(fencedCardMd)})`),
+  fencedCardMd,
+  ':::card inside fenced code block must not be rewritten',
+);
+const cardWithCodeMd = ':::card info\nUse `const x = "a";`\n:::';
+const processedCardWithCode = run(`cardRenderer.preprocessCards(${JSON.stringify(cardWithCodeMd)})`);
+assert.ok(processedCardWithCode.includes('class="card-container"'), 'real :::card with inline code must still be converted');
+assert.ok(
+  decodeURIComponent(processedCardWithCode.match(/data-card-content="([^"]+)"/)[1]).includes('`const x = "a";`'),
+  'inline code inside real :::card must be preserved verbatim',
+);
